@@ -262,7 +262,14 @@ function placeLines(
     let run = runs.get(parentId)
     // A line nested under one that existed before the paste goes in as its first child.
     if (!run) runs.set(parentId, (run = { after: stack[depth] ?? null, ids: [] }))
-    const item = tx.create({ date, parentId, type: line.type, done: line.type === 'todo' && line.done, text: line.text })
+    const item = tx.create({
+      date,
+      parentId,
+      type: line.type,
+      done: line.type === 'todo' && line.done,
+      text: line.text,
+      ...(line.id ? { id: line.id } : {})
+    })
     run.ids.push(item.id)
     stack[depth] = item.id
     stack.length = depth + 1
@@ -324,9 +331,11 @@ function linksHeading(tx: Tx, date: ISODate): string | null {
 
 /**
  * Add a shared link as the last line under the day's "Links" bullet, making that bullet
- * at the end of the day first if there isn't one. Returns the new line's id.
+ * at the end of the day first (with `headingId`, if given) if there isn't one. Returns the
+ * new line's id.
  */
-export function addToLinks(tx: Tx, date: ISODate, line: LineSpec): string {
-  const heading = linksHeading(tx, date) ?? placeLines(tx, date, null, 'end', [{ depth: 0, type: 'bullet', done: false, text: 'Links' }])[0]
+export function addToLinks(tx: Tx, date: ISODate, line: LineSpec, headingId?: string): string {
+  const heading =
+    linksHeading(tx, date) ?? placeLines(tx, date, null, 'end', [{ depth: 0, type: 'bullet', done: false, text: 'Links', id: headingId }])[0]
   return placeLines(tx, date, heading, tx.lastChildId(heading, date) ?? null, [{ ...line, depth: 0 }])[0]
 }

@@ -16,6 +16,8 @@ export interface SharedEntry {
   text: string
   /** When it was shared (ms since 1970). */
   at: number
+  /** The share's id, which its first line gets, wherever it's added. Absent from older shares. */
+  id?: string
 }
 
 const native = requireOptionalNativeModule<CueNativeModule>('CueNative')

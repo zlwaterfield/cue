@@ -106,8 +106,9 @@ Scripts in `apps/desktop/scripts/`: `dev.mjs`, `release.mjs` (sign, notarize, st
 [apps/mobile/README.md](../apps/mobile/README.md#layout).
 
 `supabase/functions/mcp/index.ts` is a Deno Edge Function that hands each JSON-RPC message
-to `core/mcp/server.ts`. `supabase/functions/mcp/deno.json` maps the core's
-extensionless imports.
+to `core/mcp/server.ts`. `supabase/functions/share/index.ts` takes what the iPhone's share
+sheet sends and hands it to `core/mcp/share.ts`. Each function's `deno.json` maps the
+core's extensionless imports.
 
 The Mac app and the iPhone app share everything about the data and how it changes: the
 model, storage, merge rules, sync, and every editing operation. Each app adds only its
@@ -213,6 +214,13 @@ account never loads the client. Account changes reach the renderer as `sync:stat
   `moveToDate`. The local `commit` stamps the changes with the function's own
   `HybridLogicalClock`, and `SupabaseNotes.push` sends them to `sync_push`. The realtime
   hint from step 2 above then brings them to every device. See [MCP.md](MCP.md).
+- **Share sheet.** The share extension (`apps/mobile/plugins/share-extension`) writes the
+  share to the app group's inbox, then, with sync on, POSTs `{ date, text, id }` to
+  `supabase/functions/share/index.ts` with the app's own access token, which it reads
+  from the shared Keychain item. The function calls `saveShare` (`core/mcp/share.ts`):
+  a `Tx` over the day, `addShared` (`core/editor/share.ts`, which the iPhone editor runs
+  for the inbox too), and the same `commit`. On a 200 the extension removes the inbox
+  entry; otherwise the app adds it later, with the same ids. See [SYNC.md](SYNC.md#mobile).
 
 ## Where to make common changes
 
@@ -232,7 +240,7 @@ Deno. Its tests are the Mac's unit tests.
 | Change sync or merge behaviour | `core/sync/engine.ts` (when and what to push or pull), `core/repository.ts` (`applyRemote`, `pendingChanges`, `acknowledge`), `core/sync/supabase.ts` (transport, auth, realtime), and `supabase/migrations/` (server functions). Account lifecycle is in `apps/desktop/src/main/sync/service.ts` and `apps/mobile/src/core/sync.ts`. | Read [SYNC.md](SYNC.md) first. `sync_push` refuses a whole push of more than 1,000 records, or with a version more than a day ahead of the server's clock (`*_sync_push_limits.sql`), so keep `batchSize` (500) under 1,000. Tests: `sync.test.ts` (against `MemorySyncServer`), `syncService.test.ts`, `supabaseErrors.test.ts`, `supabaseFetch.test.ts`, and `tests/integration/supabase.test.ts` / `pnpm test:sync` against a local Supabase. |
 | Add a setting | `Settings` and `DEFAULT_SETTINGS` in `core/types.ts`, and the per-field check in `Repository.getSettings`. The Mac control is in `SettingsSheet` (`ui/Sheets.tsx`, through `controller.updateSettings`), the iPhone one in `apps/mobile/src/app/settings/` (through `updateSettings` in `src/core/app.ts`). | Settings live in the `meta` table and aren't synced. |
 | Change styling or colours | `apps/desktop/src/renderer/src/styles/app.css` (Mac) and `apps/mobile/src/ui/theme.ts` (iPhone). | Colours are copies of `brand/tokens/tokens.json`. Change the tokens first; `tests/unit/tokens.test.ts` fails if the copies drift. Recheck contrast in `brand/tokens/contrast.md`. |
-| Change the MCP tools | `TOOLS` and `INSTRUCTIONS` in `core/mcp/server.ts`, and reads in `core/mcp/notes.ts`. If a new core module is imported, map it in `supabase/functions/mcp/deno.json`. | Writes must go through `ops` and `commit` so they land like a typed edit. Tests: `tests/unit/mcp.test.ts`, plus `tests/integration/mcp.test.ts` against a local Supabase. Update the tools table in [MCP.md](MCP.md). |
+| Change the MCP tools | `TOOLS` and `INSTRUCTIONS` in `core/mcp/server.ts`, and reads in `core/mcp/notes.ts`. If a new core module is imported, map it in `supabase/functions/mcp/deno.json` (and `share/deno.json` if the share function imports it too). | Writes must go through `ops` and `commit` so they land like a typed edit. Tests: `tests/unit/mcp.test.ts`, plus `tests/integration/mcp.test.ts` against a local Supabase. Update the tools table in [MCP.md](MCP.md). |
 | Add a unit test | `apps/desktop/tests/unit/<area>.test.ts` (Vitest, plain Node; `helpers.ts` has fixtures). | These cover `core/` for both apps. Run with `pnpm test`. |
 | Add an end-to-end test | `apps/desktop/tests/e2e/<area>.spec.ts`, using `launch()` from `tests/e2e/app.ts` (a throwaway data directory per run). iPhone flows go in `apps/mobile/e2e/*.yaml` (Maestro). | Run with `pnpm test:e2e` (builds `--mode test`, then Playwright), and `pnpm test:sync` for the sync spec. |
 | Release or packaging | `apps/desktop/electron-builder.yml`, `apps/desktop/scripts/release.mjs` and `upload-release.mjs`, the version in `apps/desktop/package.json`, and `src/main/updates.ts` for self-update. The iPhone side is `apps/mobile/app.config.ts` and `scripts/testflight.mjs`. | Only `pnpm release` builds turn on updates (`CUE_UPDATES`, `__CUE_UPDATES__` in `electron.vite.config.mts`). The sync server is baked in from `.env.production.local`. |

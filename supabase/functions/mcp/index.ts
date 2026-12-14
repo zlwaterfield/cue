@@ -1,5 +1,5 @@
 import { handleMessage, type JsonRpcRequest } from '../../../core/mcp/server.ts'
-import { SupabaseNotes, Unauthorized } from '../../../core/mcp/notes.ts'
+import { looksValid, SupabaseNotes, Unauthorized } from '../../../core/mcp/notes.ts'
 
 /**
  * Cue's MCP endpoint: POST JSON-RPC to /functions/v1/mcp with a Supabase access token.
@@ -73,16 +73,6 @@ Deno.serve(async (request) => {
     return json({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Internal error' } }, 500)
   }
 })
-
-/** An unexpired access token for a signed-in person. */
-function looksValid(token: string): boolean {
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
-    return payload.role === 'authenticated' && typeof payload.exp === 'number' && payload.exp * 1000 > Date.now()
-  } catch {
-    return false
-  }
-}
 
 function unauthorized(error?: string): Response {
   const challenge = `Bearer resource_metadata="${METADATA}"${error ? `, error="${error}"` : ''}`

@@ -4,10 +4,10 @@ import { addDays, friendlyDate, todayISO } from '@shared/dates'
 import * as ops from '@shared/editor/ops'
 import { dropTarget, subtreeEnd } from '@shared/editor/geometry'
 import { rollover } from '@shared/editor/rollover'
+import { addShared } from '@shared/editor/share'
 import { Tx } from '@shared/editor/tx'
 import { revert, UndoManager, type SelectionSnapshot, type UndoEntry } from '@shared/editor/undo'
 import { uuidv7 } from '@shared/ids'
-import { soleLink } from '@shared/links'
 import { movedToTodayLabel } from '@shared/looseEnds'
 import { linesToMarkdown, parseMarkdownLines } from '@shared/markdown'
 import { isNotePage, neighborNote, SCRATCH } from '@shared/notes'
@@ -677,22 +677,20 @@ export class Editor {
   /* ===================================================== Shared to Cue */
 
   /**
-   * Links and text shared from other apps, added to the end of today, each one its own
-   * undoable step. A link becomes one line; text keeps its lines and list markers, as a
-   * paste does. The newest glows if today is on screen; otherwise a toast says where it went.
+   * Links and text shared from other apps, added to today, each one its own undoable step.
+   * A link goes under the day's Links bullet; text keeps its lines and list markers, as a
+   * paste does, at the end of the day (`addShared`). A share's `id` gives its lines the
+   * ids the sync server gives them, if the share sheet reached it too. The newest glows if
+   * today is on screen; otherwise a toast says where it went.
    */
-  receiveShared(texts: string[]): void {
+  receiveShared(shares: Array<{ text: string; id?: string }>): void {
     const { today } = ui.get()
     let last: string | null = null
-    for (const text of texts) {
-      const lines = parseMarkdownLines(text)
-      if (!lines.length) continue
+    for (const { text, id } of shares) {
       let created: string[] = []
       this.undo.seal()
-      // A link goes under the day's Links bullet; text goes at the end of the day.
-      const link = lines.length === 1 && soleLink(lines[0].text) ? lines[0] : null
       this.commit('Add from Share', (tx) => {
-        created = link ? [ops.addToLinks(tx, today, link)] : ops.insertLinesAfter(tx, today, null, lines)
+        created = addShared(tx, today, text, id)
       })
       last = created[0] ?? last
     }
@@ -702,7 +700,7 @@ export class Editor {
       ui.set({ flash: { id, at: Date.now() } })
       requestAnimationFrame(() => this.scroller?.reveal(today, id))
     } else {
-      showToast(texts.length === 1 ? 'Added to today from Share' : `Added ${texts.length} to today from Share`)
+      showToast(shares.length === 1 ? 'Added to today from Share' : `Added ${shares.length} to today from Share`)
     }
   }
 

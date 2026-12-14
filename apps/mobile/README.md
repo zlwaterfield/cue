@@ -90,10 +90,13 @@ Markdown, where Copy is), and Clear or Delete (Undo is in the toast). The Today 
   app, and it's added to today: a link goes last under the day's "Links" bullet (made at
   the end of the day if there isn't one), text goes at the end of the day. The extension
   (`plugins/share-extension`) only confirms: "Added to Today", then it's gone. It can't
-  reach the notes or the sync server, so it leaves the share in the app group's inbox,
-  and Cue adds it the next time it comes to the screen; the new line glows, and syncs
-  like any other. A link shared while Cue is closed reaches the Mac once Cue is opened
-  on the phone. Shared text keeps its lines and list markers, as a paste does.
+  reach the notes on the phone, so it leaves the share in the app group's inbox, and Cue
+  adds it the next time it comes to the screen; the new line glows, and syncs like any
+  other. With sync on, the extension also sends the share straight to the sync server,
+  signed in as the app is, so it reaches the Mac within moments even if Cue isn't opened
+  on the phone; once the server has it, it comes back out of the inbox
+  ([SYNC.md](../../docs/SYNC.md#mobile)). Shared text keeps its lines and list markers,
+  as a paste does.
 
 ## How the editor works
 

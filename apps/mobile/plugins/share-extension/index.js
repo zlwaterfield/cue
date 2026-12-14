@@ -5,11 +5,18 @@ const { withDangerousMod, withEntitlementsPlist, withInfoPlist, withXcodeProject
 
 /**
  * Cue in the iOS share sheet: a small share extension (`ShareViewController.swift`) that
- * leaves what was shared in an app group, for the app to add to today.
+ * leaves what was shared in an app group, for the app to add to today, and with sync on
+ * sends it straight to the sync server too.
  *
  * The extension's bundle ID is the app's plus `.share`, and the app group is
  * `group.<app bundle ID>`, so a personal bundle ID (CUE_IOS_BUNDLE_ID) gets its own of
  * both. Both targets read the group's name from `CueAppGroup` in their Info.plist.
+ *
+ * Both targets also share a Keychain access group named for the app's own bundle ID
+ * (Xcode's Keychain Sharing default), so the extension can read the app's sync session.
+ * That group is already where the app's Keychain items live (its application identifier),
+ * so a session saved before this needs no moving. The extension finds the sync server in
+ * `CueSyncURL` and `CueSyncKey`, the build's CUE_SUPABASE_URL and CUE_SUPABASE_KEY.
  */
 
 const TARGET = 'CueShare'
@@ -19,11 +26,18 @@ function groupOf(config) {
   return `group.${config.ios.bundleIdentifier}`
 }
 
+function keychainGroupOf(config) {
+  return `$(AppIdentifierPrefix)${config.ios.bundleIdentifier}`
+}
+
 const withAppGroup = (config) => {
   config = withEntitlementsPlist(config, (c) => {
     const groups = new Set(c.modResults['com.apple.security.application-groups'] ?? [])
     groups.add(groupOf(c))
     c.modResults['com.apple.security.application-groups'] = [...groups]
+    const keychain = new Set(c.modResults['keychain-access-groups'] ?? [])
+    keychain.add(keychainGroupOf(c))
+    c.modResults['keychain-access-groups'] = [...keychain]
     return c
   })
   return withInfoPlist(config, (c) => {
@@ -52,6 +66,11 @@ const withExtensionFiles = (config) =>
           CFBundleShortVersionString: c.version,
           CFBundleVersion: c.ios.buildNumber ?? '1',
           CueAppGroup: groupOf(c),
+          // Where a share goes straight to, with sync on. Empty in a build without sync.
+          CueSyncURL: c.extra?.supabaseUrl ?? '',
+          CueSyncKey: c.extra?.supabaseKey ?? '',
+          // A development sync server on this Mac (http://127.0.0.1:54321) is plain HTTP.
+          NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
           NSExtension: {
             NSExtensionAttributes: {
               NSExtensionActivationRule: {
@@ -66,7 +85,10 @@ const withExtensionFiles = (config) =>
       )
       fs.writeFileSync(
         path.join(dir, `${TARGET}.entitlements`),
-        plist.build({ 'com.apple.security.application-groups': [groupOf(c)] })
+        plist.build({
+          'com.apple.security.application-groups': [groupOf(c)],
+          'keychain-access-groups': [keychainGroupOf(c)]
+        })
       )
       return c
     }

@@ -1,12 +1,11 @@
 import { diffDays, isISODate, longDate } from '../dates.ts'
 import { insertLinesAfter, moveToDate } from '../editor/ops.ts'
-import { Tx, type ItemSource } from '../editor/tx.ts'
-import { HybridLogicalClock } from '../hlc.ts'
+import { Tx } from '../editor/tx.ts'
 import { isUUID } from '../ids.ts'
 import { lineToMarkdown, parseMarkdownLines } from '../markdown.ts'
 import { buildOutline } from '../outline.ts'
 import { ITEM_TYPES, type ISODate, type Item, type ItemType } from '../types.ts'
-import { Unauthorized, type Notes } from './notes.ts'
+import { commit, source, Unauthorized, type Notes } from './notes.ts'
 
 /**
  * Cue's MCP server: a handful of tools over one person's synced notes, spoken in the
@@ -240,28 +239,6 @@ export async function handleMessage(message: JsonRpcRequest, notes: Notes): Prom
 }
 
 /* ------------------------------------------------------------------- Writing */
-
-/** This server's clock. Each instance is its own "device", with its own node id. */
-const clock = new HybridLogicalClock(crypto.randomUUID().replace(/-/g, '').slice(0, 13))
-
-function source(items: Item[]): ItemSource {
-  const byId = new Map(items.map((i) => [i.id, i]))
-  return { get: (id) => byId.get(id), itemsOn: (date) => items.filter((i) => i.date === date) }
-}
-
-/**
- * Stamp and upload a draft's changes. Each version is made newer than the stored one
- * (`observe`), so the server accepts the edit even if some device's clock runs ahead.
- */
-async function commit(notes: Notes, tx: Tx): Promise<number> {
-  const now = Date.now()
-  const records = tx.netChanges().map(({ before, after }) => {
-    clock.observe(before?.version)
-    return { ...after, updatedAt: now, version: clock.now() }
-  })
-  if (records.length) await notes.push(records)
-  return records.length
-}
 
 /** The live lines with these ids, or a ToolError naming any that aren't. */
 async function existing(notes: Notes, given: unknown[]): Promise<Item[]> {
