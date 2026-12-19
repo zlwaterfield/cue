@@ -4,7 +4,7 @@ import type { ISODate, Item, ItemType } from './types'
 
 /**
  * Markdown is Cue's interchange format: it is what the clipboard carries, what export
- * writes, and what paste understands. Each item is one line; nesting is two spaces.
+ * writes, and what paste understands. Each item is one line or a fenced block; nesting is two spaces.
  *
  *   Plain text          →  Plain text
  *   • Bullet            →  - Bullet
@@ -44,7 +44,8 @@ export function linesToMarkdown(lines: LineSpec[], options: { document?: boolean
       }
       if (needsGap) out.push('')
     }
-    out.push('  '.repeat(line.depth) + lineToMarkdown(line))
+    const indent = '  '.repeat(line.depth)
+    out.push(indent + lineToMarkdown(line).replaceAll('\n', '\n' + indent))
     prevWasParagraph = isParagraph
   }
   while (out.length && out[out.length - 1] === '') out.pop()
@@ -79,10 +80,33 @@ export function parseLineMarker(line: string): Omit<LineSpec, 'depth'> {
   return { type: 'text', done: false, text: line }
 }
 
+export const fenceStart = /^```([\w.+#-]*)[ \t]*$/
+
+/** Collapse closed fences before parsing list markers, indentation or blank lines. */
+function groupFences(raw: string[]): string[] {
+  const result: string[] = []
+  for (let i = 0; i < raw.length; i++) {
+    const line = raw[i]
+    const indent = line.match(/^[ \t]*/)![0]
+    if (fenceStart.test(line.slice(indent.length))) {
+      let end = i + 1
+      while (end < raw.length && raw[end].trim() !== '```') end++
+      if (end < raw.length) {
+        const body = raw.slice(i + 1, end).map(row => row.startsWith(indent) ? row.slice(indent.length) : row)
+        result.push([line, ...body, '```'].join('\n'))
+        i = end
+        continue
+      }
+    }
+    result.push(line)
+  }
+  return result
+}
+
 /** Parse pasted text into lines with relative depth (the shallowest line is depth 0). */
-export function parseMarkdownLines(input: string): LineSpec[] {
+export function parseMarkdownLines(input: string, fences = false): LineSpec[] {
   const raw = input.replace(/\r\n?/g, '\n').split('\n')
-  const entries = raw
+  const entries = (fences ? groupFences(raw) : raw)
     .filter((line) => line.trim() !== '')
     .map((line) => {
       const lead = /^[ \t]*/.exec(line)![0]

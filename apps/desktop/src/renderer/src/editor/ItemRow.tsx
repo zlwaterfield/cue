@@ -4,6 +4,9 @@ import { controller } from './controller'
 import { getOffsets, setOffsets } from './dom'
 import { updateLinks } from './highlights'
 import { useIsEditing, useIsSelected, useItem, useSelectionDepth } from './hooks'
+import { isNotePage } from '../notes/model'
+import { MarkdownLine } from './MarkdownLine'
+import { preview } from './markdown'
 import { LinkLine } from './LinkLine'
 import { soleLink } from '@shared/links'
 import * as ops from '@shared/editor/ops'
@@ -60,6 +63,9 @@ export const ItemRow = memo(function ItemRow({ id, depth, date }: { id: string; 
   if (selected) classes.push('is-selected')
   if (!text) classes.push('is-empty')
   const link = editing ? null : soleLink(text)
+  const view = editing || link || isNotePage(date) ? null : preview(text)
+  if (view) classes.push('has-preview')
+  if (text.includes('\n')) classes.push('has-code')
   if (link) classes.push('is-link')
 
   const style = { '--depth': depth, ...(bandDepth !== null && { '--sel-depth': bandDepth }) } as React.CSSProperties
@@ -98,7 +104,7 @@ export const ItemRow = memo(function ItemRow({ id, depth, date }: { id: string; 
         className="text"
         contentEditable="plaintext-only"
         suppressContentEditableWarning
-        spellCheck
+        spellCheck={!text.includes('\n')}
         role="textbox"
         aria-label={item.type === 'todo' ? (item.done ? 'Completed to-do' : 'To-do') : item.type === 'bullet' ? 'Bullet' : 'Text'}
         data-editable-id={id}
@@ -111,6 +117,7 @@ export const ItemRow = memo(function ItemRow({ id, depth, date }: { id: string; 
         onCompositionStart={() => controller.onCompositionStart()}
         onCompositionEnd={(e) => controller.onCompositionEnd(id, e.currentTarget)}
       />
+      {view && <MarkdownLine id={id} date={date} text={text} view={view} />}
       {link ? <LinkLine id={id} date={date} url={link} /> : null}
     </div>
   )

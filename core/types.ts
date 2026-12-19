@@ -54,6 +54,8 @@ export interface SearchResult {
 export type ThemePreference = 'system' | 'light' | 'dark'
 
 export interface Settings {
+  noteFont: string
+  codeFont: string
   theme: ThemePreference
   /** 0 = Sunday, 1 = Monday. */
   weekStartsOn: 0 | 1
@@ -63,6 +65,8 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
+  noteFont: 'System',
+  codeFont: 'System Mono',
   weekStartsOn: 1,
   looseEnds: true
 }
@@ -189,6 +193,7 @@ export interface CueBridge {
   datesWithItems(from: ISODate, to: ISODate): Promise<ISODate[]>
   /** Days in the range with an unfinished to-do, oldest first. */
   datesWithOpenTodos(from: ISODate, to: ISODate): Promise<ISODate[]>
+  listFontFamilies(): Promise<string[]>
   getSettings(): Promise<Settings>
   setSettings(patch: Partial<Settings>): Promise<Settings>
   exportMarkdown(): Promise<ExportResult>

@@ -1,4 +1,6 @@
 import './guard'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, powerMonitor, safeStorage, screen, shell } from 'electron'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -309,6 +311,14 @@ function registerIpc(): void {
   ipcMain.handle('items:dates', (_e, from: string, to: string) => repo.datesWithItems(from, to))
   ipcMain.handle('items:openTodoDates', (_e, from: string, to: string) => repo.datesWithOpenTodos(from, to))
 
+  // Ask AppKit for active families, including user-installed and variable fonts.
+  // The script is constant. No renderer input reaches the child process.
+  ipcMain.handle('settings:fonts', async () => {
+    const script = 'ObjC.import("AppKit"); JSON.stringify(ObjC.deepUnwrap($.NSFontManager.sharedFontManager.availableFontFamilies))'
+    const { stdout } = await promisify(execFile)('/usr/bin/osascript', ['-l', 'JavaScript', '-e', script], { timeout: 5000 })
+    const families: string[] = JSON.parse(stdout)
+    return [...new Set(families)].filter(name => name && !name.startsWith('.')).sort((a, b) => a.localeCompare(b))
+  })
   ipcMain.handle('settings:get', () => repo.getSettings())
   ipcMain.handle('settings:set', (_e, patch: Partial<Settings>) => {
     const next = repo.setSettings(patch)

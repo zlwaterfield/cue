@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { openDatabase } from '../../src/main/db'
 import { backupJSON, importJSON } from '../../src/main/portability'
+import { DEFAULT_SETTINGS } from '@shared/types'
 import { Repository } from '@shared/repository'
 import { memoryRepo, newItem, tempDir } from './helpers'
 
@@ -76,9 +77,18 @@ describe('Repository', () => {
     const repo = memoryRepo()
     expect(repo.getSettings().looseEnds).toBe(true)
     repo.setSettings({ looseEnds: false })
-    expect(repo.getSettings()).toEqual({ theme: 'system', weekStartsOn: 1, looseEnds: false })
+    expect(repo.getSettings()).toEqual({ ...DEFAULT_SETTINGS, looseEnds: false })
     repo.setMeta('settings', JSON.stringify({ theme: 'dark', looseEnds: 'yes' }))
-    expect(repo.getSettings()).toEqual({ theme: 'dark', weekStartsOn: 1, looseEnds: true })
+    expect(repo.getSettings()).toEqual({ ...DEFAULT_SETTINGS, theme: 'dark' })
+  })
+
+  it('stores font choices independently and falls back for invalid fonts', () => {
+    const repo = memoryRepo()
+    repo.setSettings({ noteFont: 'Georgia' })
+    repo.setSettings({ codeFont: 'User Installed Mono' })
+    expect(repo.getSettings()).toEqual({ ...DEFAULT_SETTINGS, noteFont: 'Georgia', codeFont: 'User Installed Mono' })
+    repo.setMeta('settings', JSON.stringify({ noteFont: 42, codeFont: '  ' }))
+    expect(repo.getSettings()).toEqual(DEFAULT_SETTINGS)
   })
 
   it('skips malformed records without blocking the rest of the batch', () => {

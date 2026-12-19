@@ -85,7 +85,7 @@ export function validateItem(input: unknown): Item {
     parentId: parentId ?? null,
     position,
     type: type as Item['type'],
-    text: text.replace(/[\r\n]+/g, ' ').slice(0, MAX_TEXT),
+    text: text.replace(/\r\n?/g, '\n').slice(0, MAX_TEXT),
     done: done === true,
     createdAt: typeof createdAt === 'number' && Number.isFinite(createdAt) ? createdAt : now,
     updatedAt: typeof updatedAt === 'number' && Number.isFinite(updatedAt) ? updatedAt : now,
@@ -464,7 +464,12 @@ export class Repository {
     const theme = ['system', 'light', 'dark'].includes(stored.theme as string) ? stored.theme! : DEFAULT_SETTINGS.theme
     const weekStartsOn = stored.weekStartsOn === 0 || stored.weekStartsOn === 1 ? stored.weekStartsOn : DEFAULT_SETTINGS.weekStartsOn
     const looseEnds = typeof stored.looseEnds === 'boolean' ? stored.looseEnds : DEFAULT_SETTINGS.looseEnds
-    return { theme, weekStartsOn, looseEnds }
+    // Keep a saved family even when a font is temporarily disabled or missing.
+    const family = (name: unknown, fallback: string) =>
+      typeof name === 'string' && name.trim() && name.length <= 256 && !/[\r\n\0]/.test(name) ? name : fallback
+    const noteFont = family(stored.noteFont, DEFAULT_SETTINGS.noteFont)
+    const codeFont = family(stored.codeFont, DEFAULT_SETTINGS.codeFont)
+    return { theme, weekStartsOn, looseEnds, noteFont, codeFont }
   }
 
   setSettings(patch: Partial<Settings>): Settings {

@@ -28,6 +28,16 @@ Beside the days sit one scratch page and a few notes you keep; Cue isn't a noteb
 **Writing.** Text, bullets and to-dos, nested as deep as you like. Markdown shortcuts as you
 type (`- `, `[] `, `[x] `), and pasted Markdown lists become real nested items.
 
+**Daily Markdown on Mac.** Move to another line to see headings (`#` through `###`),
+bold (⌘B), italics (⌘I), strikethrough, inline code, quotes, dividers and links.
+Click a formatted line to edit its source. ⌘-click a web link to open it.
+
+Start a line with three backticks and an optional language such as `ts`, `python` or `sql`.
+Press Return to insert the closing fence. Paste or type code inside, use Tab and ⇧Tab
+to indent and outdent, then press Return at the end of the closing fence to continue
+writing. Move off the block for syntax highlighting and Copy code. Unknown languages
+display as plain code.
+
 **Organizing.** A week view with today on top, a day view for any date, and ⌘[ / ⌘] to step
 between them. Reorder with ⌥↑/⌥↓ or drag and drop, even onto another day. Move anything to
 tomorrow (⌘D) or any date (⇧⌘M, which offers the day you picked last first), and select several

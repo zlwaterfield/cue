@@ -1,3 +1,4 @@
+import { codeEdit, wrap, type Edit } from './formatting'
 import { flushSync } from 'react-dom'
 import { COMMANDS_BY_ID } from '@shared/commands'
 import { uuidv7 } from '@shared/ids'
@@ -389,6 +390,14 @@ class EditorController {
 
   /* ================================================================ Keys */
 
+  private editText(id: string, label: string, edit: Edit): void {
+    this.undo.seal()
+    this.commit(label, tx => {
+      tx.update(id, { text: edit.text })
+      return { id, start: edit.start, end: edit.end }
+    })
+  }
+
   onItemKeyDown(e: React.KeyboardEvent<HTMLElement>, id: string): void {
     if (e.nativeEvent.isComposing || e.keyCode === 229 || ui.get().overlay) return
     const el = this.els.get(id)
@@ -401,6 +410,29 @@ class EditorController {
     const offsets = getOffsets(el) ?? { start: 0, end: 0, backward: false }
     const text = el.textContent ?? ''
     const collapsed = offsets.start === offsets.end
+
+    if (!isNotePage(item.date)) {
+      const { start, end } = offsets
+      if (mod && !e.shiftKey && !e.altKey && /^[bi]$/i.test(e.key) && !text.includes('\n')) {
+        e.preventDefault()
+        this.editText(id, 'Format', wrap(text, start, end, e.key.toLowerCase() === 'b' ? '**' : '*'))
+        return
+      }
+      if (plain && (e.key === 'Enter' || e.key === 'Tab')) {
+        if (e.key === 'Enter' && collapsed && text.endsWith('\n```\n```') && start === text.length - 4) {
+          // A manually typed closing fence takes the place of the automatic one.
+          e.preventDefault()
+          this.commit('Finish code', tx => ops.splitAt(tx, id, start, text.length))
+          return
+        }
+        const edit = codeEdit(text, start, end, e.key, e.shiftKey)
+        if (edit) {
+          e.preventDefault()
+          this.editText(id, 'Edit code', edit)
+          return
+        }
+      }
+    }
 
     if (e.key === 'Enter' && plain) {
       e.preventDefault()
@@ -504,6 +536,16 @@ class EditorController {
     const mod = isMac ? e.metaKey : e.ctrlKey
     const plain = !mod && !e.altKey && !e.ctrlKey && !e.shiftKey
     const el = this.els.get(id)
+    if (!isNotePage(date) && mod && !e.shiftKey && !e.altKey && /^[bi]$/i.test(e.key)) {
+      e.preventDefault()
+      const edit = wrap('', 0, 0, e.key.toLowerCase() === 'b' ? '**' : '*')
+      this.commit('Format', tx => {
+        const item = tx.create({ date, text: edit.text })
+        tx.place([item.id], date, null, 'end')
+        return { id: item.id, start: edit.start }
+      })
+      return
+    }
     if (e.key === 'Enter' || e.key === 'Tab') {
       e.preventDefault()
       return
@@ -664,7 +706,7 @@ class EditorController {
     this.lastInputAt = performance.now()
     if (this.composing) return
     let text = el.textContent ?? ''
-    if (/[\r\n]/.test(text)) {
+    if (/[\r\n]/.test(text) && !itemStore.get(id)?.text.includes('\n')) {
       const offsets = getOffsets(el)
       text = text.replace(/[\r\n]+/g, ' ')
       el.textContent = text
@@ -746,9 +788,18 @@ class EditorController {
     const el = this.els.get(id)
     const item = itemStore.get(id)
     if (!el || !item) return
-    const lines = parseMarkdownLines(text)
     const offsets = getOffsets(el) ?? { start: item.text.length, end: item.text.length }
-    if (lines.length > 1 || (lines.length === 1 && item.text === '' && lines[0].type !== 'text')) {
+    if (item.text.includes('\n')) {
+      const value = text.replace(/\r\n?/g, '\n')
+      const at = offsets.start + value.length
+      this.editText(id, 'Paste', {
+        text: item.text.slice(0, offsets.start) + value + item.text.slice(offsets.end),
+        start: at, end: at
+      })
+      return
+    }
+    const lines = parseMarkdownLines(text, !isNotePage(item.date))
+    if (lines.length > 1 || lines[0]?.text.includes('\n') || (lines.length === 1 && item.text === '' && lines[0].type !== 'text')) {
       this.undo.seal()
       this.commit('Paste', (tx) => ops.pasteLines(tx, id, offsets.start, offsets.end, lines))
       return
@@ -759,7 +810,7 @@ class EditorController {
   onGhostPaste(e: React.ClipboardEvent<HTMLElement>, date: ISODate): void {
     const text = e.clipboardData.getData('text/plain')
     e.preventDefault()
-    const lines = parseMarkdownLines(text)
+    const lines = parseMarkdownLines(text, !isNotePage(date))
     if (!lines.length) return
     this.insertLines(date, null, lines)
   }
@@ -798,7 +849,7 @@ class EditorController {
   async pasteBlocks(): Promise<void> {
     const selection = ui.get().selection
     if (selection.kind !== 'blocks') return
-    const lines = parseMarkdownLines(await backend.clipboardRead())
+    const lines = parseMarkdownLines(await backend.clipboardRead(), !isNotePage(selection.date))
     if (!lines.length) return
     const ids = this.selectedIds(selection)
     const roots = new Tx(itemStore).roots(ids)
@@ -812,8 +863,8 @@ class EditorController {
     if (!ids.length) return
     if (e.type === 'paste') {
       e.preventDefault()
-      const lines = parseMarkdownLines(e.clipboardData?.getData('text/plain') ?? '')
       const selection = ui.get().selection as Extract<Selection, { kind: 'blocks' }>
+      const lines = parseMarkdownLines(e.clipboardData?.getData('text/plain') ?? '', !isNotePage(selection.date))
       const roots = new Tx(itemStore).roots(ids)
       if (lines.length) this.insertLines(selection.date, roots[roots.length - 1] ?? null, lines)
       return

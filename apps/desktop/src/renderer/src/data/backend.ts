@@ -78,6 +78,13 @@ class MemoryBackend implements Backend {
     return [...new Set(open.map((i) => i.date))].sort()
   }
 
+  async listFontFamilies(): Promise<string[]> {
+    // Browser preview only. Electron uses the AppKit bridge.
+    const browser = window as Window & { queryLocalFonts?: () => Promise<{ family: string }[]> }
+    const fonts = await browser.queryLocalFonts?.()
+    return [...new Set(fonts?.map(font => font.family))].sort((a, b) => a.localeCompare(b))
+  }
+
   async getSettings(): Promise<Settings> {
     return { ...this.settings }
   }
