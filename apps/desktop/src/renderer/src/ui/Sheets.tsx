@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { COMMANDS, shortcutKeys } from '@shared/commands'
 import { reportIssueUrl } from '@shared/feedback'
 import { PRIVACY_URL, TERMS_URL } from '@shared/terms'
-import type { Settings, UpdateState } from '@shared/types'
+import { DEFAULT_SETTINGS, type Settings, type UpdateState } from '@shared/types'
 import lockupDark from '../assets/cue-lockup-on-dark.svg'
 import lockupLight from '../assets/cue-lockup-on-light.svg'
 import { backend, isDesktop } from '../data/backend'
@@ -226,6 +226,40 @@ function updateLine(state: UpdateState): string {
  * anywhere in the sheet. ⌘1–⌘4 are the Go menu's, so they stay out of this. Builds
  * without a sync server have no Sync or Assistants category.
  */
+function FontSettings({ settings, update }: { settings: Settings; update: (patch: Partial<Settings>) => void }) {
+  const [families, setFamilies] = useState<string[] | null>(null)
+  useEffect(() => {
+    void backend.listFontFamilies().then(setFamilies, () => setFamilies([]))
+  }, [])
+
+  const picker = (key: 'noteFont' | 'codeFont', label: string, sample: React.ReactNode) => {
+    const value = settings[key]
+    const fallback = DEFAULT_SETTINGS[key]
+    const missing = value !== fallback && !families?.includes(value)
+    return (
+      <label className="setting">
+        <span>
+          <span className="setting-label">{label}</span>
+          {sample}
+        </span>
+        <select aria-label={label} value={value} onChange={e => update({ [key]: e.target.value })}>
+          <option>{fallback}</option>
+          {missing && <option value={value}>{value}{families?.length ? ' (unavailable)' : ''}</option>}
+          {families?.map(font => font !== fallback && <option key={font}>{font}</option>)}
+        </select>
+      </label>
+    )
+  }
+
+  return (
+    <>
+      {picker('noteFont', 'Note font', <span className="font-sample">The quick brown fox</span>)}
+      {picker('codeFont', 'Code font', <code className="font-sample">const total = 42</code>)}
+      {families?.length === 0 && <div className="setting-help">Couldn’t load installed fonts. Reopen Settings to try again.</div>}
+    </>
+  )
+}
+
 function Settings({ opensOn }: { opensOn: SettingsCategory }) {
   const settings = useStore(ui, (s) => s.settings)
   const syncAvailable = useStore(syncState, (s) => s.available)
@@ -340,6 +374,7 @@ function Settings({ opensOn }: { opensOn: SettingsCategory }) {
                     onChange={(looseEnds) => update({ looseEnds })}
                   />
                 </div>
+                {category === 'General' && <FontSettings settings={settings} update={update} />}
               </>
             )}
             {c === 'Sync' && <SyncSettings />}

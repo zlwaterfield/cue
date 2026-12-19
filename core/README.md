@@ -19,10 +19,10 @@ That's what the rules here are for:
 - **Nothing points back out.** No file here imports from either app. What differs
   between a Mac and a phone arrives as an argument or an interface it implements
   (`SqlDatabase`, `StoreBackend`, `SessionStore`), never as a branch on the platform.
-- **Third-party imports have to work in all three.** The two apps install separately and the
-  endpoint runs on Deno, so anything imported here (today: `@supabase/supabase-js` and
-  `fractional-indexing`) has to be a dependency of both apps, on the same major, and has to
-  run on Deno.
+- **Third-party imports have to work in all three.** Both apps install separately. Keep their shared dependencies on the
+  same major. The editor uses `markdown-it` for inline tokens and `highlight.js` for code
+  grammars. Keep these out of the MCP entry point. Dependencies used by the server must
+  also work on Deno.
 - **No DOM, no React Native, no Node built-ins.** `node:sqlite` is the Mac app's; this folder
   takes a `SqlDatabase`.
 - **The unit tests live with the Mac app** (`apps/desktop/tests/unit`), and they're the tests for this

@@ -4,7 +4,7 @@ import type { Backend } from '../../src/renderer/src/data/backend'
 import * as ops from '@shared/editor/ops'
 import { Tx } from '@shared/editor/tx'
 import { ItemStore } from '@shared/itemStore'
-import type { LineSpec } from '@shared/markdown'
+import { parseMarkdownLines, type LineSpec } from '@shared/markdown'
 import { buildOutline } from '@shared/outline'
 import type { Item, ItemType } from '@shared/types'
 
@@ -483,5 +483,32 @@ describe('Bulk edits in linear time', () => {
       if (results[0] !== results[1]) mismatches++
     }
     expect(mismatches).toBe(0)
+  })
+})
+
+describe('multiline code on Mac and iPhone', () => {
+  it('keeps Return and selected text replacements inside the same item until the closing fence', async () => {
+    await setup('open')
+    run(tx => tx.update('open', { text: '```ts' }))
+    expect(run(tx => ops.enterAt(tx, 'open', 5, 5))).toEqual({ id: 'open', start: 6 })
+    expect(store.get('open')!.text).toBe('```ts\n\n```')
+    run(tx => tx.update('open', { text: '```ts\n  aXXb\n```' }))
+    expect(run(tx => ops.enterAt(tx, 'open', 9, 11))).toEqual({ id: 'open', start: 12 })
+    const block = '```ts\n  a\n  b\n```'
+    expect(store.get('open')!.text).toBe(block)
+    expect(store.outline(DAY)).toHaveLength(1)
+    run(tx => ops.enterAt(tx, 'open', block.length, block.length))
+    expect(store.itemsOn(DAY).map(item => item.text)).toEqual([block, ''])
+  })
+
+  it('keeps pasted code separate from surrounding prose and prevents accidental joins', async () => {
+    await setup('BeforeAfter')
+    const block = '```sh\n  echo hi  \n\n- [x] literal\n```'
+    run(tx => ops.pasteLines(tx, 'BeforeAfter', 6, 6, parseMarkdownLines(block, true)))
+    const id = idOf(block)
+    run(tx => ops.backspaceAtStart(tx, id))
+    run(tx => ops.backspaceAtStart(tx, idOf('After')))
+    run(tx => ops.deleteAtEnd(tx, id))
+    expect(store.outline(DAY).map(row => store.get(row.id)!.text)).toEqual(['Before', block, 'After'])
   })
 })

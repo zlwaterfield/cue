@@ -189,6 +189,9 @@ export const DayPage = memo(function DayPage({ date }: { date: ISODate }) {
         const keyboardTop = keyboard ? keyboard.screenY - TOOLBAR_SPACE : s.viewportTop + s.viewportHeight
         const visible = Math.min(s.viewportHeight, keyboardTop - s.viewportTop)
         const top = contentTop.current + frame.top
+        // For a tall block UIKit already scrolls to the caret. Revealing the
+        // bottom of the entire item here would hide the line being edited.
+        if (frame.height > visible - 24 && ui.get().focusedId === id) return
         const bottom = top + frame.height
         if (bottom > s.y + visible - 12) scrollRef.current?.scrollTo({ y: bottom - visible + 28, animated: true })
         else if (top < s.y + 8) scrollRef.current?.scrollTo({ y: Math.max(0, top - 16), animated: true })

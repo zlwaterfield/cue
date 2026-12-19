@@ -2,6 +2,7 @@ import { Keyboard, Share, type TextInputInstance } from 'react-native'
 import * as Haptics from 'expo-haptics'
 import { addDays, friendlyDate, todayISO } from '@shared/dates'
 import * as ops from '@shared/editor/ops'
+import { wrap, indentCode } from '@shared/editor/formatting'
 import { dropTarget, subtreeEnd } from '@shared/editor/geometry'
 import { rollover } from '@shared/editor/rollover'
 import { Tx } from '@shared/editor/tx'
@@ -9,6 +10,7 @@ import { revert, UndoManager, type SelectionSnapshot, type UndoEntry } from '@sh
 import { uuidv7 } from '@shared/ids'
 import { soleLink } from '@shared/links'
 import { movedToTodayLabel } from '@shared/looseEnds'
+import { afterClosingMarks } from '@shared/markdownPreview'
 import { linesToMarkdown, parseMarkdownLines } from '@shared/markdown'
 import { isNotePage, neighborNote, SCRATCH } from '@shared/notes'
 import type { ISODate, Item, ItemType } from '@shared/types'
@@ -422,6 +424,7 @@ export class Editor {
   /* ============================================================ Typing */
 
   onChangeText(id: string, date: ISODate, text: string): void {
+    text = text.replace(/\r\n?/g, '\n')
     const strip = this.stripped.get(id)
     if (strip !== undefined) {
       if (text.startsWith(strip)) text = text.slice(strip.length)
@@ -434,17 +437,33 @@ export class Editor {
     }
     const previous = item.text
     if (text === previous) return
-    if (/[\r\n]/.test(text)) {
-      this.pasteInto(id, previous, text)
+    // Native text changes contain the entire value. Existing blocks are literal,
+    // including pasted blank lines and anything that resembles a list marker.
+    const block = previous.includes('\n')
+    if (!block && text.includes('\n')) {
+      this.pasteInto(item, text)
       return
     }
     const before: SelectionSnapshot = { kind: 'text', id, ...this.caretOf(id) }
     this.commit('Typing', (tx) => void tx.update(id, { text }), { coalesce: `text:${id}`, before })
-    this.autoformat(id, previous, text)
+    if (!block) this.autoformat(id, previous, text)
   }
 
   /** The blank last line becomes a real item, keeping its id, its view and the keyboard. */
   private typeIntoGhost(id: string, date: ISODate, text: string): void {
+    if (!isNotePage(date) && text.includes('\n')) {
+      const lines = parseMarkdownLines(text, true)
+      if (lines.some(line => line.text.includes('\n'))) {
+        this.undo.seal()
+        this.ghosts.set(date, uuidv7())
+        this.commit('Paste', tx => {
+          tx.create({ id, date })
+          tx.place([id], date, null, 'end')
+          return ops.pasteLines(tx, id, 0, 0, lines)
+        })
+        return
+      }
+    }
     const clean = text.replace(/[\r\n]+/g, ' ')
     if (!clean) return
     this.undo.seal()
@@ -480,14 +499,15 @@ export class Editor {
   }
 
   /** Pasted lines become items, nested the way they were written. */
-  private pasteInto(id: string, previous: string, text: string): void {
+  private pasteInto(item: Item, text: string): void {
+    const { id, date, text: previous } = item
     const start = commonPrefix(previous, text)
     const suffix = commonSuffix(previous, text, start)
     const inserted = text.slice(start, text.length - suffix)
     const end = previous.length - suffix
-    const lines = parseMarkdownLines(inserted)
+    const lines = parseMarkdownLines(inserted, !isNotePage(date))
     this.undo.seal()
-    if (lines.length <= 1) {
+    if (lines.length <= 1 && !lines[0]?.text.includes('\n')) {
       const flat = previous.slice(0, start) + inserted.replace(/[\r\n]+/g, ' ').trim() + previous.slice(end)
       this.commit('Paste', (tx) => {
         tx.update(id, { text: flat })
@@ -504,8 +524,9 @@ export class Editor {
     if (!item) return
     this.undo.seal()
     const caret = this.caretOf(id)
-    if (item.text === '') this.commit('New line', (tx) => ops.enterOnEmpty(tx, id))
-    else this.commit('New line', (tx) => ops.splitAt(tx, id, caret.start, caret.end))
+    const paired = caret.start === caret.end && !isNotePage(item.date) && !item.text.includes('\n')
+    const start = paired ? afterClosingMarks(item.text, caret.start) : caret.start
+    this.commit('New line', (tx) => ops.enterAt(tx, id, start, paired ? start : caret.end))
   }
 
   /** Backspace at the very start: drop the marker, then the indent, then join the line above. */
@@ -569,6 +590,45 @@ export class Editor {
     tx.create({ id, date })
     tx.place([id], date, null, 'end')
     return true
+  }
+
+  /** Apply Markdown to a selection, or put a new caret between paired markers. */
+  format(id: string, marker: '**' | '*' | '~~' | '`' | '```'): void {
+    const { start, end } = this.caretOf(id)
+    this.undo.seal()
+    this.commit('Format', tx => {
+      if (!this.materialize(tx, id)) return null
+      const { text, date } = tx.get(id)!
+      if (isNotePage(date) || text.includes('\n')) return null
+      if (marker === '```') {
+        tx.update(id, { text: '```\n' + text + '\n```' })
+        return { id, start: start + 4, end: end + 4 }
+      }
+      const edit = wrap(text, start, end, marker)
+      tx.update(id, { text: edit.text })
+      return { id, start: edit.start, end: edit.end }
+    })
+  }
+
+  indentBlock(id: string, outdent: boolean): void {
+    const text = itemStore.get(id)?.text
+    if (!text) return
+    const { start, end } = this.caretOf(id)
+    const first = text.indexOf('\n') + 1
+    const last = text.lastIndexOf('\n')
+    if (start < first || start > last) return
+    const edit = indentCode(text, start, Math.min(end, last), outdent)
+    this.commit(outdent ? 'Outdent code' : 'Indent code', tx => {
+      tx.update(id, { text: edit.text })
+      return { id, start: edit.start, end: edit.end }
+    })
+  }
+
+  exitBlock(id: string): void {
+    const text = itemStore.get(id)?.text
+    if (!text) return
+    this.undo.seal()
+    this.commit('New line', tx => ops.splitAt(tx, id, text.length))
   }
 
   /** The toolbar's type buttons: a button turns its type on, or back to plain text. */
@@ -685,7 +745,7 @@ export class Editor {
     const { today } = ui.get()
     let last: string | null = null
     for (const text of texts) {
-      const lines = parseMarkdownLines(text)
+      const lines = parseMarkdownLines(text, true)
       if (!lines.length) continue
       let created: string[] = []
       this.undo.seal()

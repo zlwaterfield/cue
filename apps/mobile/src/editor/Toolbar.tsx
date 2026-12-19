@@ -1,9 +1,10 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native'
 import { KeyboardStickyView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { SymbolView, type SFSymbol } from 'expo-symbols'
+import { isNotePage } from '@shared/notes'
 import { useStore } from '../core/store'
 import { ui } from '../core/ui'
 import { useColors } from '../ui/theme'
@@ -30,6 +31,9 @@ export function Toolbar() {
   if (current) last.current = current
   const focused = last.current
   const item = useItem(focused ?? '')
+  const daily = useStore(ui, s => !isNotePage(s.date))
+  const [formatting, setFormatting] = useState(false)
+  const block = item?.text.includes('\n')
   const type = item?.type ?? 'text'
   // Only for a line that's still there: one deleted on another device takes the bar with it.
   const live = !!current && (!!item || editor.isGhost(current))
@@ -39,20 +43,43 @@ export function Toolbar() {
     <KeyboardStickyView style={styles.sticky} offset={{ closed: -insets.bottom, opened: 0 }} pointerEvents="box-none">
       {live && (
         <View style={[styles.bar, { borderColor: c.line, backgroundColor: c.bgElevated }]}>
-          <Tool id="todo" icon="checkmark.square" label="To-do" active={type === 'todo'} onPress={() => focused && editor.toggleType(focused, 'todo')} />
-          <Tool id="bullet" icon="list.bullet" label="Bullet" active={type === 'bullet'} onPress={() => focused && editor.toggleType(focused, 'bullet')} />
-          <View style={[styles.divider, { backgroundColor: c.line }]} />
-          <Tool id="outdent" icon="decrease.indent" label="Outdent" onPress={() => focused && editor.outdent(focused)} />
-          <Tool id="indent" icon="increase.indent" label="Indent" onPress={() => focused && editor.indent(focused)} />
-          <View style={[styles.divider, { backgroundColor: c.line }]} />
+          {daily && !block && (
+            <Tool id="format" icon="textformat" label="Markdown formatting" active={formatting} onPress={() => setFormatting(!formatting)} />
+          )}
+          {block ? (
+            <>
+              <Tool id="outdent-code" icon="decrease.indent" label="Outdent code" onPress={() => editor.indentBlock(current, true)} />
+              <Tool id="indent-code" icon="increase.indent" label="Indent code" onPress={() => editor.indentBlock(current, false)} />
+              <Tool id="exit-code" icon="arrow.turn.down.left" label="New line after code block" onPress={() => editor.exitBlock(current)} />
+            </>
+          ) : daily && formatting ? (
+            <>
+              <Tool id="bold" icon="bold" label="Bold" onPress={() => editor.format(current, '**')} />
+              <Tool id="italic" icon="italic" label="Italic" onPress={() => editor.format(current, '*')} />
+              <Tool id="strike" icon="strikethrough" label="Strikethrough" onPress={() => editor.format(current, '~~')} />
+              <Tool id="inline" icon="chevron.left.forwardslash.chevron.right" label="Inline code" onPress={() => editor.format(current, '`')} />
+              <Tool id="block" icon="curlybraces" label="Code block" onPress={() => editor.format(current, '```')} />
+            </>
+          ) : (
+            <>
+              <Tool id="todo" icon="checkmark.square" label="To-do" active={type === 'todo'} onPress={() => focused && editor.toggleType(focused, 'todo')} />
+              <Tool id="bullet" icon="list.bullet" label="Bullet" active={type === 'bullet'} onPress={() => focused && editor.toggleType(focused, 'bullet')} />
+              <View style={[styles.divider, { backgroundColor: c.line }]} />
+              <Tool id="outdent" icon="decrease.indent" label="Outdent" onPress={() => focused && editor.outdent(focused)} />
+              <Tool id="indent" icon="increase.indent" label="Indent" onPress={() => focused && editor.indent(focused)} />
+              <View style={[styles.divider, { backgroundColor: c.line }]} />
+            </>
+          )}
           <Tool id="undo" icon="arrow.uturn.backward" label="Undo" onPress={() => editor.undoAction()} />
-          <Tool
-            id="move"
-            icon="calendar"
-            label="Move to another day"
-            disabled={!item}
-            onPress={() => item && router.push({ pathname: '/move', params: { id: item.id } })}
-          />
+          {(!daily || !formatting || block) && (
+              <Tool
+                id="move"
+                icon="calendar"
+                label="Move to another day"
+                disabled={!item}
+                onPress={() => item && router.push({ pathname: '/move', params: { id: item.id } })}
+              />
+          )}
           <View style={styles.spacer} />
           <Tool id="hide" icon="keyboard.chevron.compact.down" label="Hide keyboard" onPress={() => Keyboard.dismiss()} />
         </View>
@@ -120,6 +147,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 }
   },
   tool: {
+    flexShrink: 1,
     width: 40,
     height: 36,
     borderRadius: 18,

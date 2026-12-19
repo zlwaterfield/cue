@@ -12,7 +12,11 @@ import { NoteStrip } from './notes/NoteStrip'
 export function App() {
   const view = useStore(ui, (s) => s.view)
   const today = useStore(ui, (s) => s.today)
-  const weekStartsOn = useStore(ui, (s) => s.settings.weekStartsOn)
+  const { weekStartsOn, noteFont, codeFont } = useStore(ui, (s) => s.settings)
+  const fonts = {
+    '--note-font': noteFont === 'System' ? undefined : `${JSON.stringify(noteFont)}, var(--font)`,
+    '--code-font': codeFont === 'System Mono' ? undefined : `${JSON.stringify(codeFont)}, var(--font-mono)`
+  } as React.CSSProperties
   const dates = view.mode === 'week' ? weekViewDates(today, weekStartsOn) : [view.date]
 
   // Clicking empty space never steals the caret; it just ends a block selection.
@@ -24,7 +28,7 @@ export function App() {
   }
 
   return (
-    <div className="app">
+    <div className="app" style={fonts}>
       <Header />
       <main
         className="scroller"

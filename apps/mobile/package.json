@@ -7,6 +7,7 @@
     "@supabase/supabase-js": "^2.118.0",
     "expo": "~58.0.14",
     "expo-apple-authentication": "~58.0.2",
+    "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.12",
     "expo-crypto": "~58.0.7",
     "expo-dev-client": "~58.0.14",
@@ -22,6 +23,9 @@
     "expo-symbols": "~58.0.4",
     "expo-system-ui": "~58.0.6",
     "fractional-indexing": "^4.0.0",
+    "highlight.js": "11.11.1",
+    "lowlight": "^3.3.0",
+    "markdown-it": "^14.3.4",
     "react": "19.3.0",
     "react-native": "0.88.0",
     "react-native-gesture-handler": "~3.3.0",
@@ -33,6 +37,7 @@
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
     "@types/react": "~19.3.0",
     "typescript": "~6.0.3"
   },
