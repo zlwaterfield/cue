@@ -1,5 +1,6 @@
 import { generateNKeysBetween } from 'fractional-indexing'
-import type { LineSpec } from '../markdown'
+import { isNotePage } from '../notes'
+import { fenceStart, type LineSpec } from '../markdown'
 import type { ISODate, ItemType } from '../types'
 import type { Tx } from './tx'
 
@@ -18,6 +19,29 @@ export interface CaretFocus {
   id: string
   start: number
   end?: number
+}
+
+/** Return inside a code block edits the same item, even while a fence is incomplete. */
+export function enterAt(tx: Tx, id: string, start: number, end: number): CaretFocus | null {
+  const item = tx.get(id)
+  if (!item) return null
+  const { text } = item
+  if (!text) return enterOnEmpty(tx, id)
+  const multiline = text.includes('\n')
+  if (!multiline && !isNotePage(item.date) && start === text.length && fenceStart.test(text)) {
+    tx.update(id, { text: text + '\n\n```' })
+    return { id, start: start + 1 }
+  }
+  if (!multiline) return splitAt(tx, id, start, end)
+  // A manually typed closing fence replaces the automatic one.
+  if (start === end && text.endsWith('\n```\n```') && start === text.length - 4) {
+    return splitAt(tx, id, start, text.length)
+  }
+  const line = text.lastIndexOf('\n', start - 1) + 1
+  if (start === text.length && text.slice(line).trim() === '```') return splitAt(tx, id, start)
+  const indent = text.slice(line, start).match(/^[ \t]*/)![0]
+  tx.update(id, { text: text.slice(0, start) + '\n' + indent + text.slice(end) })
+  return { id, start: start + 1 + indent.length }
 }
 
 /** Enter: split the item at the selection, or insert above when at the very start. */
@@ -80,6 +104,10 @@ export function backspaceAtStart(tx: Tx, id: string): CaretFocus | null {
     return null
   }
   const prev = tx.get(rows[index - 1].id)!
+  // Never join prose onto a fence. Move the caret across that boundary instead.
+  if (item.text && prev.text && (item.text.includes('\n') || prev.text.includes('\n'))) {
+    return { id: prev.id, start: prev.text.length }
+  }
   const offset = prev.text.length
   const children = tx.children(id, item.date).map((c) => c.id)
   tx.update(prev.id, { text: prev.text + item.text })
@@ -96,6 +124,9 @@ export function deleteAtEnd(tx: Tx, id: string): CaretFocus | null {
   if (index === -1 || index >= rows.length - 1) return null
   const nextRow = rows[index + 1]
   const next = tx.get(nextRow.id)!
+  if (item.text && next.text && (item.text.includes('\n') || next.text.includes('\n'))) {
+    return { id: next.id, start: 0 }
+  }
   const offset = item.text.length
   const grandchildren = tx.children(next.id, item.date).map((c) => c.id)
   tx.update(id, { text: item.text + next.text })
@@ -286,7 +317,12 @@ export function pasteLines(tx: Tx, id: string, start: number, end: number, lines
   if (!item || !lines.length) return null
   const before = item.text.slice(0, start)
   const after = item.text.slice(end)
-  const [head, ...rest] = lines
+  // Keep the opening and closing fences on their own lines when pasting into prose.
+  const parts = [...lines]
+  const blank: LineSpec = { type: 'text', depth: 0, done: false, text: '' }
+  if (before && parts[0].text.includes('\n')) parts.unshift(blank)
+  if (after && parts[parts.length - 1].text.includes('\n')) parts.push(blank)
+  const [head, ...rest] = parts
   const adopt = before === '' && after === '' && item.type === 'text' && head.type !== 'text'
   // Mid-sentence, the first line is inserted as written; on an empty line its marker applies.
   const headText = adopt || before === '' ? head.text : (head.raw ?? head.text)

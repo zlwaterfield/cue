@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Linking, StyleSheet, TextInput, View, useWindowDimensions, type TextInputInstance } from 'react-native'
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
 import Animated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated'
@@ -18,6 +18,8 @@ import { editor } from './controller'
 import { beginDrag, drag, dragTop, resetDrag, scrollState, updateDrag } from './drag'
 import { useItem } from './hooks'
 import { LinkIcon, LinkLine } from './LinkLine'
+import { parsePreview } from '@shared/markdownPreview'
+import { MarkdownLine } from './MarkdownLine'
 import { Marker } from './Marker'
 import { swipe, SWIPE_ACT, SWIPE_DELETE_FRACTION, SWIPE_HOME, type SwipeKind } from './Swipe'
 
@@ -153,6 +155,8 @@ export const Row = memo(function Row({
   // so the row would keep its old height. Typing measures fine. After such an edit the
   // input is laid out once more, straight away, which measures the new text.
   const text = item?.text ?? ''
+  const block = text.includes('\n')
+  const view = useMemo(() => focused || link || isNotePage(date) ? null : parsePreview(text), [focused, link, date, text])
   const typed = useRef(text)
   const [remeasure, setRemeasure] = useState(false)
   useLayoutEffect(() => {
@@ -306,8 +310,17 @@ export const Row = memo(function Row({
 
   /* --------------------------------------------------------------- Taps */
 
+  // Keep the input mounted behind previews. The native helper can position its
+  // caret before the keyboard opens, even when the source occupies more lines.
+  const focusPoint = (x: number, y: number): void => {
+    const fallback = (): void => editor.focus(id, text.length)
+    void focusAt(input.current, x, y).then((offset) => {
+      if (offset >= 0) editor.onSelection(id, { start: offset, end: offset })
+      else fallback()
+    }, fallback)
+  }
   const bodyTap = useTapGesture({
-    enabled: !focused,
+    enabled: !focused && !view,
     runOnJS: true,
     onActivate: (e) => {
       if (ghost) {
@@ -320,11 +333,7 @@ export const Row = memo(function Row({
         else editor.focus(id, item?.text.length ?? 0)
         return
       }
-      const fallback = (): void => editor.focus(id, item?.text.length ?? 0)
-      void focusAt(input.current, e.absoluteX, e.absoluteY).then((offset) => {
-        if (offset >= 0) editor.onSelection(id, { start: offset, end: offset })
-        else fallback()
-      }, fallback)
+      focusPoint(e.absoluteX, e.absoluteY)
     }
   })
   const markerTap = useTapGesture({
@@ -359,12 +368,11 @@ export const Row = memo(function Row({
           </View>
         </GestureDetector>
         <GestureDetector gesture={bodyGesture}>
-          {/* A line that isn't being edited takes touches as a whole ("box-only"), so they come
-              to this row's gestures: tap, lift, swipe. The tap is passed on with the caret
-              where it landed. The line being edited takes its own touches, so the caret,
-              selection and loupe work as usual. (Its input stays interactive either way,
-              which it must be to take focus.) */}
-          <View style={styles.body} collapsable={false} pointerEvents={focused ? 'auto' : 'box-only'}>
+          {/* Plain inactive lines forward taps through the row gesture. Formatted
+              previews handle their own links and Copy button. The input stays
+              mounted and interactive so UIKit can focus it from either state. */}
+          <View style={styles.body} collapsable={false} pointerEvents={focused || view ? 'auto' : 'box-only'}
+            nativeID={view ? `line-${id}` : undefined}>
             <TextInput
               ref={setRef}
               value={text}
@@ -385,9 +393,20 @@ export const Row = memo(function Row({
               placeholder={ghost && (empty || focused) ? (empty ? placeholderFor(date, today) : 'Start typing…') : undefined}
               placeholderTextColor={c.text3}
               selectionColor={c.accent}
-              autoCapitalize="sentences"
-              style={[styles.text, title && (!item || item.type === 'text') && styles.title, { color: done ? c.text3 : c.text }, done && styles.done, remeasure && styles.remeasure, link && styles.behind]}
-              nativeID={`line-${id}`}
+              autoCapitalize={block ? 'none' : 'sentences'}
+              autoCorrect={block ? false : undefined}
+              spellCheck={block ? false : undefined}
+              accessibilityElementsHidden={!!view}
+              style={[
+                styles.text,
+                block && [styles.source, { backgroundColor: c.bgSubtle }],
+                title && (!item || item.type === 'text') && styles.title,
+                { color: done ? c.text3 : c.text },
+                done && styles.done,
+                remeasure && styles.remeasure,
+                (link || view) && styles.behind
+              ]}
+              nativeID={view ? undefined : `line-${id}`}
               // For end-to-end tests: depth, type and text, e.g. "1/todo-done:Book flights".
               testID={ghost ? `new-line-${date}` : `${depth}/${item.type}${done ? '-done' : ''}:${item.text}`}
               accessibilityLabel={ghost ? 'New line' : item.type === 'todo' ? (done ? 'Completed to-do' : 'To-do') : item.type === 'bullet' ? 'Bullet' : 'Text'}
@@ -397,6 +416,10 @@ export const Row = memo(function Row({
               }
               onAccessibilityAction={(e) => onAccessibilityAction(id, e.nativeEvent.actionName)}
             />
+            {view && (
+              <MarkdownLine view={view} done={!!done} open={openLink}
+                edit={e => focusPoint(e.nativeEvent.pageX, e.nativeEvent.pageY)} />
+            )}
             {link ? <LinkLine url={link} done={!!done} icon={!hangingLink} onWidth={(w) => (linkWidth.current = w)} /> : null}
           </View>
         </GestureDetector>
@@ -464,6 +487,10 @@ const styles = StyleSheet.create({
   },
   done: {
     textDecorationLine: 'line-through'
+  },
+  source: {
+    fontFamily: 'Menlo', fontSize: 14, lineHeight: 21, paddingHorizontal: 12,
+    paddingVertical: 10, marginVertical: 4, borderRadius: 10
   },
   // A link line shows its page; the link's text input waits behind it, out of the layout,
   // ready to be edited.

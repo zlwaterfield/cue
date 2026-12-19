@@ -12,6 +12,8 @@ config.watchFolders = [...(config.watchFolders ?? []), shared]
 const defaultResolve = config.resolver.resolveRequest
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   const resolve = defaultResolve ?? context.resolveRequest
+  // The shared parser's TS path points at declarations. Bundle the runtime here.
+  if (moduleName === 'markdown-it') return resolve(context, require.resolve('markdown-it'), platform)
   if (moduleName.startsWith('@shared/')) {
     return resolve(context, path.join(shared, moduleName.slice('@shared/'.length)), platform)
   }

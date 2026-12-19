@@ -1,7 +1,8 @@
+import { parsePreview } from '@shared/markdownPreview'
 import { expect, it } from 'vitest'
 import { parseMarkdownLines, linesToMarkdown } from '@shared/markdown'
 import { preview } from '../../src/renderer/src/editor/markdown'
-import { codeEdit, wrap } from '../../src/renderer/src/editor/formatting'
+import { indentCode, wrap } from '@shared/editor/formatting'
 import { memoryRepo, newItem } from './helpers'
 
 it('preserves fenced code through paste, SQLite, and Markdown export', () => {
@@ -26,7 +27,21 @@ it('toggles emphasis and indents code selections', () => {
   expect(wrap('abc', 0, 3, '**')).toEqual({ text: '**abc**', start: 2, end: 5 })
   expect(wrap('**abc**', 2, 5, '**').text).toBe('abc')
   const text = '```\na\nb\n```'
-  const edit = codeEdit(text, 4, 7, 'Tab', false)!
+  const edit = indentCode(text, 4, 7, false)!
   expect(edit.text).toBe('```\n  a\n  b\n```')
-  expect(codeEdit(edit.text, edit.start, edit.end, 'Tab', true)?.text).toBe(text)
+  expect(indentCode(edit.text, edit.start, edit.end, true)?.text).toBe(text)
+})
+
+it('provides native Markdown runs and safe links without sending markup to the phone', () => {
+  const view = parsePreview('## **Bold *nested*** ~~done~~ `x` [web](https://example.org)')
+  expect(view?.kind).toBe('h2')
+  expect(view?.tokens?.map(t => t.type)).toEqual(expect.arrayContaining([
+    'strong_open', 'em_open', 's_open', 'code_inline', 'link_open'
+  ]))
+  expect(view?.tokens?.find(t => t.type === 'link_open')?.attrGet('href')).toBe('https://example.org')
+  expect(parsePreview('[bad](javascript:alert)')).toBeNull()
+  expect(parsePreview('> quote')?.kind).toBe('quote')
+  expect(parsePreview('---')?.kind).toBe('rule')
+  expect(parsePreview('```TS\n  const x = 2\n\n```')).toMatchObject({ language: 'ts', code: '  const x = 2\n' })
+  expect(parsePreview('```ts\nunclosed')).toBeNull()
 })

@@ -11,6 +11,15 @@ folder holds what's specific to a phone: touch, the keyboard, and the app lifecy
 
 ## How it differs from the Mac
 
+- **Daily Markdown.** Tap a formatted line to edit its source. Leave it to render headings,
+  bold, italic, strikethrough, inline code, quotes, dividers and web links. Tap a link to
+  open it or the line’s left margin to edit it. The keyboard toolbar’s **Aa** switches
+  between outline and Markdown tools. The braces button turns a line into a code block.
+  For syntax highlighting, add a language like `ts` or `python` after the opening backticks.
+  Return inside the block keeps indentation. Use the toolbar to indent, outdent or start
+  a line after the block. **Copy code** copies the body without fences. Long lines wrap
+  so swipes still work. Unknown languages and blocks over 20,000 characters use plain
+  monospaced text. A block syncs as one item, with the same conflict rules as a line.
 - **Sync works the Mac's way.** It's off by default, the notes live in SQLite on the phone,
   and Cue works the same either way. Turn it on in Settings with Sign in with Apple or the
   same email and six-digit code; the notes already on the phone go to the account. Right

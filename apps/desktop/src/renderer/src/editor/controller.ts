@@ -1,4 +1,4 @@
-import { codeEdit, wrap, type Edit } from './formatting'
+import { indentCode, wrap, type Edit } from '@shared/editor/formatting'
 import { flushSync } from 'react-dom'
 import { COMMANDS_BY_ID } from '@shared/commands'
 import { uuidv7 } from '@shared/ids'
@@ -418,27 +418,17 @@ class EditorController {
         this.editText(id, 'Format', wrap(text, start, end, e.key.toLowerCase() === 'b' ? '**' : '*'))
         return
       }
-      if (plain && (e.key === 'Enter' || e.key === 'Tab')) {
-        if (e.key === 'Enter' && collapsed && text.endsWith('\n```\n```') && start === text.length - 4) {
-          // A manually typed closing fence takes the place of the automatic one.
-          e.preventDefault()
-          this.commit('Finish code', tx => ops.splitAt(tx, id, start, text.length))
-          return
-        }
-        const edit = codeEdit(text, start, end, e.key, e.shiftKey)
-        if (edit) {
-          e.preventDefault()
-          this.editText(id, 'Edit code', edit)
-          return
-        }
+      if (plain && e.key === 'Tab' && text.includes('\n')) {
+        e.preventDefault()
+        this.editText(id, 'Edit code', indentCode(text, start, end, e.shiftKey))
+        return
       }
     }
 
     if (e.key === 'Enter' && plain) {
       e.preventDefault()
       this.undo.seal()
-      if (text === '') this.commit('New line', (tx) => ops.enterOnEmpty(tx, id))
-      else this.commit('New line', (tx) => ops.splitAt(tx, id, offsets.start, offsets.end))
+      this.commit('New line', (tx) => ops.enterAt(tx, id, offsets.start, offsets.end))
       return
     }
 

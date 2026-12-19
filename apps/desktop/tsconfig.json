@@ -19,6 +19,7 @@
       "@shared/*": ["../../core/*"],
       // The shared core is outside this folder, so TypeScript would look for the packages it
       // imports beside it. They belong to this app; keep them pointed here.
+      "markdown-it": ["./node_modules/@types/markdown-it"],
       "@supabase/supabase-js": ["./node_modules/@supabase/supabase-js"],
       "fractional-indexing": ["./node_modules/fractional-indexing"]
     }

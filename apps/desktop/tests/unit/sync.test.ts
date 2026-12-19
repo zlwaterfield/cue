@@ -21,6 +21,27 @@ function device(server: MemorySyncServer, timing: Partial<EngineTiming> = {}) {
 }
 
 describe('sync convergence', () => {
+  it('round-trips a fenced item between Mac and phone without changing its identity or whitespace', async () => {
+    const server = new MemorySyncServer()
+    const mac = device(server)
+    const phone = device(server)
+    const block = newItem({ type: 'text', text: '```ts\n  const value = 1  \n\n- [ ] literal\n```' })
+    try {
+      mac.repo.saveItems([block])
+      await mac.engine.sync()
+      await phone.engine.sync()
+      const received = phone.repo.get(block.id)!
+      expect(received.text).toBe(block.text)
+      const text = received.text.replace('1', '2\n  // edited on phone')
+      phone.repo.saveItems([{ ...received, text }])
+      await phone.engine.sync()
+      await mac.engine.sync()
+      expect(mac.repo.allItems()).toMatchObject([{ id: block.id, type: 'text', text }])
+    } finally {
+      await Promise.all([mac.engine.stop(), phone.engine.stop()])
+    }
+  })
+
   it('converges two offline replicas without losing or duplicating items', async () => {
     const server = new MemorySyncServer()
     const desktop = device(server, { batchSize: 3 })

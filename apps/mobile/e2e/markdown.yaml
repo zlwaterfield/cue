@@ -1,0 +1,38 @@
+appId: app.cue
+name: Daily Markdown
+---
+- runFlow: subflows/launch.yaml
+- extendedWaitUntil:
+    visible:
+      id: tool-format
+    timeout: 5000
+- inputText: "## Release notes"
+- pressKey: Enter
+- assertVisible:
+    id: markdown-h2
+- tapOn:
+    id: tool-format
+- tapOn:
+    id: tool-bold
+- inputText: "Review"
+- pressKey: Enter
+- assertVisible:
+    id: markdown-inline
+- tapOn:
+    id: tool-block
+- inputText: "const value = 42"
+- tapOn:
+    id: tool-exit-code
+- assertVisible: "Copy code"
+- tapOn: "Copy code"
+- assertVisible: "Code copied"
+- tapOn: "const value = 42"
+- assertVisible:
+    id: tool-indent-code
+- tapOn:
+    id: tool-hide
+- assertVisible: "Copy code"
+- tapOn:
+    id: markdown-h2
+- assertVisible:
+    id: "0/text:## Release notes"

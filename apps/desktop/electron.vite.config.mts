@@ -10,7 +10,7 @@ const shared = { '@shared': resolve(import.meta.dirname, '../../core') }
 // The shared core sits outside this app's folder, so the packages it imports would otherwise
 // be looked for next to it and not found. Resolving them from here means one copy in the
 // bundle, the one installed for this app — the same rule apps/mobile/metro.config.js follows.
-const sharedDeps = ['@supabase/supabase-js', 'fractional-indexing']
+const sharedDeps = ['@supabase/supabase-js', 'fractional-indexing', 'markdown-it', 'highlight.js']
 
 export default defineConfig(({ mode }) => {
   // The sync server is optional. Set CUE_SUPABASE_URL and CUE_SUPABASE_KEY in the
