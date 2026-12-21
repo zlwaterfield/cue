@@ -1,5 +1,5 @@
 import { isISODate } from '../dates.ts'
-import { addShared } from '../editor/share.ts'
+import { addShared, linksBulletId } from '../editor/share.ts'
 import { Tx } from '../editor/tx.ts'
 import { isUUID } from '../ids.ts'
 import { parseMarkdownLines } from '../markdown.ts'
@@ -37,9 +37,21 @@ export function parseShared(body: unknown): Shared {
   return { date, text, ...(id !== undefined ? { id } : {}) }
 }
 
-/** Add a share to its day on the sync server. Returns how many lines it made, a Links bullet included. */
+/**
+ * Add a share to its day on the sync server. Returns how many lines it made, a Links
+ * bullet included.
+ *
+ * A share the account already has is left as it is, wherever it is now and even if it
+ * was deleted: the app may have added it from its inbox while this request was on its
+ * way, and the person may have worked on it since.
+ */
 export async function saveShare(notes: Notes, shared: Shared): Promise<number> {
-  const tx = new Tx(source(await notes.itemsOn([shared.date])))
+  const bullet = linksBulletId(shared.date)
+  const known = await notes.itemsIncludingDeleted(shared.id ? [shared.id, bullet] : [bullet])
+  if (known.some((item) => item.id === shared.id)) return 0
+  // The day, and the day's Links bullet id wherever it is, so a moved bullet isn't pulled back.
+  const elsewhere = known.filter((item) => item.id === bullet && !item.deleted && item.date !== shared.date)
+  const tx = new Tx(source([...(await notes.itemsOn([shared.date])), ...elsewhere]))
   addShared(tx, shared.date, shared.text, shared.id)
   return commit(notes, tx)
 }

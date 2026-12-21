@@ -368,8 +368,13 @@ The iPhone app ([apps/mobile/](../apps/mobile)) runs this exact code: the reposi
   screen, as before. The upload carries on briefly after the sheet goes
   (`performExpiringActivity`). The share's lines get ids derived from its id wherever
   they're made, so a share that reaches the server and is also added from the inbox (the
-  extension never heard back) is still one set of lines, and one the app already has,
-  deleted or not, isn't added again.
+  extension never heard back) is still one set of lines. Neither side adds a share the
+  account already has, deleted, moved or edited since: the function checks for its id
+  first, and the app, with sync on, catches up with the server (for up to 3 s) before
+  adding what's in the inbox. A Links bullet a share makes gets an id named for its day
+  (`linksBulletId`), so two links shared at the same moment land under one bullet; if
+  that id is already taken, by a bullet moved to another day or renamed, the new bullet's
+  id comes from the share instead.
 - **The first download** of a large account runs in the background while today's page
   shows. Today ± 7 days arrive first (`SyncStatus.recent`), then the rest. Five years of
   notes (36,994 items) took about 4 s against the local server in a development build.

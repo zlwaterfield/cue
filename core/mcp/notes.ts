@@ -10,6 +10,8 @@ import type { ISODate, Item } from '../types.ts'
 export interface Notes {
   itemsOn(dates: ISODate[]): Promise<Item[]>
   items(ids: string[]): Promise<Item[]>
+  /** Like `items`, but deleted lines too. */
+  itemsIncludingDeleted(ids: string[]): Promise<Item[]>
   todos(from: ISODate, to: ISODate, includeDone: boolean): Promise<Item[]>
   search(terms: string[], limit: number): Promise<Item[]>
   push(items: Item[]): Promise<void>
@@ -47,6 +49,10 @@ export class SupabaseNotes implements Notes {
 
   items(ids: string[]): Promise<Item[]> {
     return this.select(`id=in.(${ids.join(',')})`)
+  }
+
+  async itemsIncludingDeleted(ids: string[]): Promise<Item[]> {
+    return (await this.request(`items?select=${COLUMNS}&id=in.(${ids.join(',')})&limit=${MAX_ROWS}`)) as Item[]
   }
 
   todos(from: ISODate, to: ISODate, includeDone: boolean): Promise<Item[]> {

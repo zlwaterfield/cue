@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addShared, shareLineIds } from '@shared/editor/share'
+import { addShared, linksBulletId, shareLineIds } from '@shared/editor/share'
 import { Tx } from '@shared/editor/tx'
 import { formatVersion } from '@shared/hlc'
 import { isUUID } from '@shared/ids'
@@ -11,6 +11,7 @@ import { newItem } from './helpers'
 
 const DAY = '2026-12-14'
 const SHARE = '0199e3a4-5b2c-7d10-8a3f-00000000000a'
+const OTHER = '0199e3a4-6000-7d10-8a3f-000000000001'
 
 /** The sync server's rules in memory: live reads, and a write lands only if its version is newer. */
 class MemoryNotes implements Notes {
@@ -28,6 +29,9 @@ class MemoryNotes implements Notes {
   }
   async items(ids: string[]) {
     return this.live().filter((i) => ids.includes(i.id))
+  }
+  async itemsIncludingDeleted(ids: string[]) {
+    return [...this.rows.values()].filter((i) => ids.includes(i.id))
   }
   async todos() {
     return []
@@ -77,7 +81,7 @@ describe('Adding a share to a day', () => {
     const result = after(tx, items)
     expect(page(result)).toEqual(['Morning', '- Links', '  https://example.com/post'])
     const heading = result.find((i) => i.text === 'Links')!
-    expect(heading.id).toBe(shareLineIds(SHARE, 2)[1])
+    expect(heading.id).toBe(linksBulletId(DAY))
     expect(result.find((i) => i.id === SHARE)!.parentId).toBe(heading.id)
   })
 
@@ -98,6 +102,28 @@ describe('Adding a share to a day', () => {
     addShared(app, DAY, 'https://example.com/post', SHARE)
     const ids = (tx: Tx) => tx.netChanges().map(({ after }) => after.id).sort()
     expect(ids(app)).toEqual(ids(server))
+  })
+
+  it('names a new Links bullet for its day, so different shares added apart make one', () => {
+    const items = day()
+    const here = draft(items)
+    const there = draft(items)
+    addShared(here, DAY, 'https://one.com', SHARE)
+    addShared(there, DAY, 'https://two.com', OTHER)
+    const bullet = (tx: Tx) => tx.netChanges().find(({ after }) => after.text === 'Links')!.after.id
+    expect(bullet(here)).toBe(linksBulletId(DAY))
+    expect(bullet(there)).toBe(linksBulletId(DAY))
+    expect(isUUID(linksBulletId(DAY))).toBe(true)
+  })
+
+  it('names the bullet from the share instead when the day’s id is taken elsewhere', () => {
+    const moved = newItem({ id: linksBulletId(DAY), date: '2026-12-15', type: 'bullet', text: 'Links' })
+    const items = [...day(), moved]
+    const tx = draft(items)
+    addShared(tx, DAY, 'https://one.com', SHARE)
+    const changed = tx.netChanges().map(({ after }) => after)
+    expect(changed.map((i) => i.id).sort()).toEqual([SHARE, shareLineIds(SHARE, 2)[1]].sort())
+    expect(changed.find((i) => i.text === 'Links')!.date).toBe(DAY)
   })
 
   it('mints fresh ids without a share id, and adds nothing for empty text', () => {
@@ -134,21 +160,51 @@ describe('The share endpoint', () => {
     expect(notes.rows.get(SHARE)!.version > ver(1000)).toBe(true)
   })
 
-  it('keeps one line when the same share arrives again', async () => {
-    await saveShare(notes, parseShared({ date: DAY, text: '- note', id: SHARE }))
-    // Nothing has changed since: nothing to push.
-    expect(await saveShare(notes, parseShared({ date: DAY, text: '- note', id: SHARE }))).toBe(0)
-    expect(notes.pushes).toHaveLength(1)
+  it('leaves a share alone once the account has it, however it has changed since', async () => {
+    // The app added it from its inbox and the person has worked on it since; the share
+    // sheet's own request arrives late.
+    await saveShare(notes, parseShared({ date: DAY, text: '- [ ] Read this', id: SHARE }))
+    const edited = { ...notes.rows.get(SHARE)!, done: true, text: 'Read this, then reply', version: ver(Date.now() + 1000) }
+    notes.rows.set(SHARE, edited)
+    expect(await saveShare(notes, parseShared({ date: DAY, text: '- [ ] Read this', id: SHARE }))).toBe(0)
+    expect(notes.rows.get(SHARE)).toEqual(edited)
 
-    // A line written after it since: the repeat moves it to the end, stamped newer than
-    // the stored version even though that came from a clock that runs ahead.
-    const ahead = ver(Date.now() + 60_000)
-    notes.rows.set(SHARE, { ...notes.rows.get(SHARE)!, version: ahead })
-    const later = newItem({ date: DAY, type: 'text', text: 'Later', position: 'a5', version: ver(2000) })
-    notes.rows.set(later.id, later)
-    expect(await saveShare(notes, parseShared({ date: DAY, text: '- note', id: SHARE }))).toBe(1)
-    expect(page([...notes.rows.values()])).toEqual(['- Links', '  https://old.com', 'Later', '- note'])
-    expect(notes.rows.get(SHARE)!.version > ahead).toBe(true)
+    // Moved to another day, or deleted: not brought back.
+    notes.rows.set(SHARE, { ...edited, date: '2026-12-15' })
+    expect(await saveShare(notes, parseShared({ date: DAY, text: '- [ ] Read this', id: SHARE }))).toBe(0)
+    expect(notes.rows.get(SHARE)!.date).toBe('2026-12-15')
+    notes.rows.set(SHARE, { ...edited, deleted: true })
+    expect(await saveShare(notes, parseShared({ date: DAY, text: '- [ ] Read this', id: SHARE }))).toBe(0)
+    expect(notes.rows.get(SHARE)!.deleted).toBe(true)
+  })
+
+  it('makes one Links bullet for two links shared at the same moment', async () => {
+    const empty = new MemoryNotes()
+    // Both read the day before either writes.
+    await Promise.all([
+      saveShare(empty, parseShared({ date: DAY, text: 'https://one.com', id: SHARE })),
+      saveShare(empty, parseShared({ date: DAY, text: 'https://two.com', id: OTHER }))
+    ])
+    expect(page([...empty.rows.values()]).sort()).toEqual(['  https://one.com', '  https://two.com', '- Links'])
+  })
+
+  it('doesn’t take back a Links bullet moved to another day, or one renamed', async () => {
+    const empty = new MemoryNotes()
+    await saveShare(empty, parseShared({ date: DAY, text: 'https://one.com', id: SHARE }))
+    const bullet = [...empty.rows.values()].find((i) => i.text === 'Links')!
+    expect(bullet.id).toBe(linksBulletId(DAY))
+    // Moved, with the link under it, as moving a line takes its children along.
+    for (const id of [bullet.id, SHARE]) empty.rows.set(id, { ...empty.rows.get(id)!, date: '2026-12-15', version: ver(Date.now() + 1000) })
+    await saveShare(empty, parseShared({ date: DAY, text: 'https://two.com', id: OTHER }))
+    expect(empty.rows.get(bullet.id)!.date).toBe('2026-12-15')
+    expect(page([...empty.rows.values()])).toEqual(['- Links', '  https://two.com'])
+
+    // Renamed: a new Links bullet, not the renamed one.
+    const renamed = [...empty.rows.values()].find((i) => i.text === 'Links' && i.date === DAY)!
+    empty.rows.set(renamed.id, { ...renamed, text: 'Reading', version: ver(Date.now() + 2000) })
+    const third = '0199e3a4-7000-7d10-8a3f-000000000001'
+    await saveShare(empty, parseShared({ date: DAY, text: 'https://three.com', id: third }))
+    expect(page([...empty.rows.values()])).toEqual(['- Reading', '  https://two.com', '- Links', '  https://three.com'])
   })
 
   it('refuses what it can’t add, so the share waits for the app', () => {
