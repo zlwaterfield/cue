@@ -54,7 +54,7 @@ export default function RootLayout() {
 }
 
 /** Sheets as tall as what's in them: a wrapper that filled the sheet would stretch them. */
-const FITTED = new Set(['move', 'calendar'])
+const FITTED = new Set(['move', 'calendar', 'link-note'])
 
 const styles = StyleSheet.create({
   fill: {
