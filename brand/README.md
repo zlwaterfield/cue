@@ -44,6 +44,7 @@ Geist (OFL); those fonts keep their own licenses.
 | `hero/` | A self-contained landing-page hero (`index.html`, light and dark via tokens) and PNG renders. |
 | `guide/` | The one-page usage guide (PDF, PNG and HTML). |
 | `video/` | The launch video (1920 × 1080 H.264, silent) and its poster frame, built by `pnpm video`. |
+| `trailer/` | The launch trailer for X (46 s, 1080p H.264 with an original score) and its poster, built by `pnpm trailer`, which also renders a 4K master into `.trailer/`. |
 | `APP-FEEDBACK.md` | Changes to fold back into the app. |
 | `source/` | The Python scripts that generated everything. Re-run them to regenerate the kit. |
 
