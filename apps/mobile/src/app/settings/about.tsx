@@ -6,7 +6,7 @@ import { Row, Section, SettingsScreen } from '../../ui/SettingsList'
 
 /** Where to report something, and the terms you signed up to. */
 export default function About() {
-  const version = Constants.expoConfig?.version ?? '1.0.0'
+  const version = Constants.expoConfig?.version ?? '1.0.1'
   const reportIssue = (): void => {
     void Linking.openURL(reportIssueUrl(
       Platform.OS === 'ios' ? `iPhone, version ${version} (iOS ${Platform.Version})` : `Android, version ${version} (API ${Platform.Version})`

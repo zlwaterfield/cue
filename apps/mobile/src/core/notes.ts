@@ -14,13 +14,11 @@ import { Store, useStore } from './store'
 export interface NotesState {
   /** Every starred note's page: the stored ones, and ones starred or synced in since. */
   known: ISODate[]
-  /** The note last open, which the notes button opens again. */
+  /** The note last open, which the Notes tab opens again. */
   last: ISODate
-  /** The day the notes button was pressed on, which it goes back to. */
-  back: ISODate | null
 }
 
-const EMPTY: NotesState = { known: [], last: SCRATCH, back: null }
+const EMPTY: NotesState = { known: [], last: SCRATCH }
 
 export const notes = new Store<NotesState>(EMPTY)
 
@@ -83,7 +81,17 @@ export function noteTitle(date: ISODate): string {
 
 /** A note's name, following edits to its first line. */
 export function useNoteTitle(date: ISODate): string {
-  const subscribe = useCallback(
+  return useSyncExternalStore(useNoteSubscription(date), () => noteTitle(date))
+}
+
+/** A linked note's name, or null once it has gone. */
+export function useLinkedNoteTitle(date: ISODate): string | null {
+  return useSyncExternalStore(useNoteSubscription(date), () => shared.linkedNoteTitle(itemStore, date))
+}
+
+/** Hears a note's page and its first line, which is its name. */
+function useNoteSubscription(date: ISODate): (listener: () => void) => () => void {
+  return useCallback(
     (listener: () => void) => {
       let offItem = (): void => {}
       const watch = (): void => {
@@ -103,5 +111,4 @@ export function useNoteTitle(date: ISODate): string {
     },
     [date]
   )
-  return useSyncExternalStore(subscribe, () => noteTitle(date))
 }

@@ -34,14 +34,16 @@ tomorrow (⌘D) or any date (⇧⌘M, which offers the day you picked last first
 lines to act on them together.
 
 <p align="center">
-  <img src="docs/images/move-to-date.png" alt="Move to, opened with ⇧⌘M: the to-do being moved at the top, &quot;fri&quot; read as Fri, Nov 13 (tomorrow), and a calendar alongside" width="80%">
+  <img src="docs/images/move-to-date.png" alt="Move to, opened with ⇧⌘M: the to-do being moved at the top, &quot;fri&quot; read as the coming Friday, and a calendar alongside with today ringed and Friday picked" width="80%">
 </p>
 
 **Notes.** For what doesn't belong to a day: one scratch page to paste and edit something you'll
 probably throw away, and a few notes you star to keep and add to over time. They sit beside
 Today and Week (⌘4), one page at a time, and are pages like any day, with the same lines and
 shortcuts. ⌘E opens scratch from anywhere and takes you back to the line you left; ⇧⌘N starts
-a note, and its first line is its name. This is for a handful of notes, not a notebook.
+a note, and its first line is its name. Type @ on an empty line to link a note from a day: the
+line shows the note's name, opens it with a click, and can be a to-do like any other. This is for
+a handful of notes, not a notebook.
 
 <p align="center">
   <img src="docs/images/notes.png" alt="Notes, beside Today and Week: a starred note called Books to read, with Scratch and Gift ideas named above it" width="49%">
@@ -76,7 +78,7 @@ and [docs/MCP.md](docs/MCP.md).
 box to check it, swipe to complete or send to tomorrow, and long-press to drag. Like the
 Mac, it needs no account; turn on sync to share notes with your Mac. Share a link from any app to add it to today, and a line
 that's only a link shows its page. The link button lists every link, like ⌘L on the Mac, and
-the notes button opens scratch and your starred notes. See [apps/mobile/README.md](apps/mobile/README.md).
+the Notes tab opens scratch and your starred notes. See [apps/mobile/README.md](apps/mobile/README.md).
 
 **Feel.** One calm column in monochrome graphite, system typography, and light and dark
 appearance. The caret is the brand: it holds still while you type and rests after ten idle
