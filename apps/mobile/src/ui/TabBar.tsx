@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect'
-import { SymbolView, type SFSymbol } from 'expo-symbols'
+import { SymbolView, type SFSymbol } from './Symbol'
 import * as Haptics from 'expo-haptics'
 import { isNotePage } from '@shared/notes'
 import { useStore } from '../core/store'

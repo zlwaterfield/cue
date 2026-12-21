@@ -603,6 +603,7 @@ export class Editor {
       return { id: to, start: caret.start + inserted!.length }
     }, { coalesce: `text:${to}` })
     this.autoformat(to, previous, next)
+    this.mention(to)
   }
 
   /** Backspace at the very start: drop the marker, then the indent, then join the line above. */

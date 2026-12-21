@@ -22,6 +22,7 @@ const MATERIAL = {
   'chevron.right': 'chevron_right',
   'clock.arrow.circlepath': 'history',
   'decrease.indent': 'format_indent_decrease',
+  'doc.text': 'article',
   'increase.indent': 'format_indent_increase',
   'keyboard.chevron.compact.down': 'keyboard_hide',
   link: 'link',
