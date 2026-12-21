@@ -1,13 +1,17 @@
+import type { ItemSource, Tx } from '../editor/tx.ts'
+import { HybridLogicalClock } from '../hlc.ts'
 import type { ISODate, Item } from '../types.ts'
 
 /**
- * What the MCP tools read and write: one person's notes on the sync server. Reads see
- * live lines only. Writes go through `sync_push`, like any device, so every signed-in
- * Mac and iPhone picks them up within moments.
+ * What the MCP tools and the share sheet's endpoint read and write: one person's notes on
+ * the sync server. Reads see live lines only. Writes go through `sync_push`, like any
+ * device, so every signed-in Mac and iPhone picks them up within moments.
  */
 export interface Notes {
   itemsOn(dates: ISODate[]): Promise<Item[]>
   items(ids: string[]): Promise<Item[]>
+  /** Like `items`, but deleted lines too. */
+  itemsIncludingDeleted(ids: string[]): Promise<Item[]>
   todos(from: ISODate, to: ISODate, includeDone: boolean): Promise<Item[]>
   search(terms: string[], limit: number): Promise<Item[]>
   push(items: Item[]): Promise<void>
@@ -47,6 +51,10 @@ export class SupabaseNotes implements Notes {
     return this.select(`id=in.(${ids.join(',')})`)
   }
 
+  async itemsIncludingDeleted(ids: string[]): Promise<Item[]> {
+    return (await this.request(`items?select=${COLUMNS}&id=in.(${ids.join(',')})&limit=${MAX_ROWS}`)) as Item[]
+  }
+
   todos(from: ISODate, to: ISODate, includeDone: boolean): Promise<Item[]> {
     const done = includeDone ? '' : '&done=is.false'
     return this.select(`type=eq.todo&date=gte.${from}&date=lte.${to}${done}&order=date,position,id`)
@@ -81,4 +89,39 @@ export class SupabaseNotes implements Notes {
     }
     return response.json()
   }
+}
+
+/** An unexpired access token for a signed-in person. Its signature is checked by the database. */
+export function looksValid(token: string): boolean {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return payload.role === 'authenticated' && typeof payload.exp === 'number' && payload.exp * 1000 > Date.now()
+  } catch {
+    return false
+  }
+}
+
+/* ------------------------------------------------------------------- Writing */
+
+/** This server's clock. Each instance is its own "device", with its own node id. */
+const clock = new HybridLogicalClock(crypto.randomUUID().replace(/-/g, '').slice(0, 13))
+
+/** What a draft (`Tx`) reads from: the days just read from the server. */
+export function source(items: Item[]): ItemSource {
+  const byId = new Map(items.map((i) => [i.id, i]))
+  return { get: (id) => byId.get(id), itemsOn: (date) => items.filter((i) => i.date === date) }
+}
+
+/**
+ * Stamp and upload a draft's changes. Each version is made newer than the stored one
+ * (`observe`), so the server accepts the edit even if some device's clock runs ahead.
+ */
+export async function commit(notes: Notes, tx: Tx): Promise<number> {
+  const now = Date.now()
+  const records = tx.netChanges().map(({ before, after }) => {
+    clock.observe(before?.version)
+    return { ...after, updatedAt: now, version: clock.now() }
+  })
+  if (records.length) await notes.push(records)
+  return records.length
 }

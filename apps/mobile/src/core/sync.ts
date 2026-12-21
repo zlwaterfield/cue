@@ -117,6 +117,9 @@ export class MobileSync {
   /** A cancelled sign-in forgetting its session. The next sign-in waits for it, so it can't forget that one's. */
   private forgetting: Promise<void> = Promise.resolve()
   private appState = (AppState.currentState ?? 'active') as AppStateStatus
+  /** Resolves once an engine has started (`begin`), which a signed-in launch does just after the first screen. */
+  private engineStarted: Promise<void>
+  private markEngineStarted: () => void = () => {}
 
   constructor(
     private readonly repo: Repository,
@@ -124,6 +127,7 @@ export class MobileSync {
     private readonly config: SyncConfig | null
   ) {
     this.ended = this.readEnded()
+    this.engineStarted = new Promise((resolve) => (this.markEngineStarted = resolve))
   }
 
   /** Resume syncing if this phone was signed in. */
@@ -167,6 +171,20 @@ export class MobileSync {
     const engine = this.engine
     if (!engine) return
     void this.store.persistence.settle().then(() => engine.flush().catch(() => {}))
+  }
+
+  /**
+   * Bring this phone up to date with the server, waiting at most `ms`, before acting on
+   * something the server may already have. Resolves either way: offline, or with sync
+   * off, what's here is all there is to go on.
+   */
+  async catchUp(ms: number): Promise<void> {
+    if (!this.account) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const waited = new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))
+    const synced = this.engineStarted.then(() => this.engine?.sync()).catch(() => {})
+    await Promise.race([synced, waited])
+    clearTimeout(timer)
   }
 
   /** Offline, this fails with "Offline. Changes will sync when you’re back online." */
@@ -348,6 +366,7 @@ export class MobileSync {
       TIMING
     )
     this.engine = engine
+    this.markEngineStarted()
     client.setForeground(AppState.currentState === 'active')
     void client.listen(account, (seq) => engine.remoteChange(seq), (live) => engine.setLive(live)).catch((error) => {
       console.warn('Sync hints unavailable', error)

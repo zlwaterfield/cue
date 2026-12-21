@@ -18,6 +18,8 @@ export interface LineSpec {
   text: string
   /** The line as written, marker included (used when pasting mid-sentence). */
   raw?: string
+  /** The id the new line gets, instead of a fresh one (a share's, so adding it twice makes one line). */
+  id?: string
 }
 
 export function lineToMarkdown(spec: Pick<LineSpec, 'type' | 'done' | 'text'>): string {

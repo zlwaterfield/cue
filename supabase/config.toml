@@ -29,7 +29,7 @@ port = 54324
 [storage]
 enabled = false
 
-# Serves supabase/functions/mcp at http://127.0.0.1:54321/functions/v1/mcp
+# Serves supabase/functions/mcp and share at http://127.0.0.1:54321/functions/v1/<name>
 [edge_runtime]
 enabled = true
 deno_version = 2
@@ -40,6 +40,10 @@ CUE_PUBLIC_URL = "http://127.0.0.1:54321"
 
 # The function checks tokens itself, so it can answer with the 401 MCP clients expect.
 [functions.mcp]
+verify_jwt = false
+
+# The share sheet's endpoint (supabase/functions/share) checks tokens the same way.
+[functions.share]
 verify_jwt = false
 
 [analytics]

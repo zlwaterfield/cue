@@ -275,6 +275,10 @@ functions are in [`supabase/migrations`](../supabase/migrations).
    The key is public by design; row-level security protects the data. The files stay
    untracked (`.env*.local`) so a build from someone else's clone doesn't use your project.
    A build without these doesn't offer sync.
+6. **The share function** (optional): `npx supabase functions deploy share --no-verify-jwt`.
+   It lets the iPhone's share sheet add a share to the account straight away, rather than
+   when Cue is next opened on the phone. It checks tokens itself, like the MCP function.
+   Without it, shares wait for the app as before.
 
 ## Development and testing
 
@@ -346,8 +350,31 @@ The iPhone app ([apps/mobile/](../apps/mobile)) runs this exact code: the reposi
 - **Pull on return.** Realtime hints don't reach a suspended app, so coming back to the
   foreground pulls immediately, and the realtime channel reconnects on its own.
   The session refresh timer runs only in the foreground (`SupabaseSync.setForeground`).
-- **The session lives in the Keychain**, readable only on this device, after first unlock.
-  A launch with sync off clears any session left there, such as one from a previous install.
+- **The session lives in the Keychain**, readable only on this device, after first unlock,
+  by Cue and its share extension (a Keychain access group named for the app's bundle ID,
+  which is where the app's items already were). A launch with sync off clears any session
+  left there, such as one from a previous install.
+- **Shares sync without opening Cue.** The share extension writes each share to the app
+  group's inbox first, with an id it mints. With sync on, it then POSTs
+  `{ date, text, id }` to the `share` function (`supabase/functions/share`) with the
+  session's access token, refreshing it first if it's within 90 s of expiring and writing
+  the refreshed session back. That's safe alongside the app for the reason it's safe
+  across browser tabs: supabase-js reads the stored session before every refresh and
+  drops its own result if the stored one changed meanwhile. The function adds the share
+  the way the app would (`addShared` in `core/editor/share.ts`, under the day's Links
+  bullet for a link) and pushes it, so the Mac has it within moments. A 200 takes the
+  share back out of the inbox. Anything else (no connection, no function on this server,
+  a refused session) leaves it for the app, which adds it when it next comes to the
+  screen, as before. The upload carries on briefly after the sheet goes
+  (`performExpiringActivity`). The share's lines get ids derived from its id wherever
+  they're made, so a share that reaches the server and is also added from the inbox (the
+  extension never heard back) is still one set of lines. Neither side adds a share the
+  account already has, deleted, moved or edited since: the function checks for its id
+  first, and the app, with sync on, catches up with the server (for up to 3 s) before
+  adding what's in the inbox. A Links bullet a share makes gets an id named for its day
+  (`linksBulletId`), so two links shared at the same moment land under one bullet; if
+  that id is already taken, by a bullet moved to another day or renamed, the new bullet's
+  id comes from the share instead.
 - **The first download** of a large account runs in the background while today's page
   shows. Today ± 7 days arrive first (`SyncStatus.recent`), then the rest. Five years of
   notes (36,994 items) took about 4 s against the local server in a development build.
