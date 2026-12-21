@@ -27,6 +27,9 @@ class MemoryNotes implements Notes {
   async items(ids: string[]) {
     return this.live().filter((i) => ids.includes(i.id))
   }
+  async itemsIncludingDeleted(ids: string[]) {
+    return [...this.rows.values()].filter((i) => ids.includes(i.id))
+  }
   async todos(from: ISODate, to: ISODate, includeDone: boolean) {
     return this.live().filter((i) => i.type === 'todo' && i.date >= from && i.date <= to && (includeDone || !i.done))
   }

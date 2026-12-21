@@ -1,0 +1,16 @@
+{
+  "//": "The function runs Cue's shared core (`core/`), which imports without file extensions. Deno needs them, so each such module is mapped here.",
+  "imports": {
+    "fractional-indexing": "npm:fractional-indexing@4.0.0",
+    "../../../core/dates": "../../../core/dates.ts",
+    "../../../core/editor/ops": "../../../core/editor/ops.ts",
+    "../../../core/editor/tx": "../../../core/editor/tx.ts",
+    "../../../core/ids": "../../../core/ids.ts",
+    "../../../core/links": "../../../core/links.ts",
+    "../../../core/markdown": "../../../core/markdown.ts",
+    "../../../core/notes": "../../../core/notes.ts",
+    "../../../core/outline": "../../../core/outline.ts",
+    "../../../core/text": "../../../core/text.ts",
+    "../../../core/types": "../../../core/types.ts"
+  }
+}
