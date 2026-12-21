@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
+import { KeyboardController } from 'react-native-keyboard-controller'
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { router } from 'expo-router'
@@ -27,6 +28,16 @@ const ICON_SIZE = 21
  * last day circles land on the screen's outer edge (`metrics.gutter`).
  */
 const stripInset = (width: number): number => ((metrics.gutter + DAY_CIRCLE / 2 - width / 14) * 7) / 6
+
+/**
+ * Opens the Settings sheet. On Android, a sheet that opens while the keyboard is up is laid
+ * out at full height, up under the status bar, and stays there once the keyboard has gone;
+ * so there the keyboard goes down first.
+ */
+function openSettings(href: '/settings' | '/settings/sync'): void {
+  if (Platform.OS !== 'android') return router.push(href)
+  void KeyboardController.dismiss().then(() => router.push(href))
+}
 
 /** Another week opens on its first day, or on today in this week. */
 const shiftWeek = (weeks: number): void => {
@@ -77,7 +88,7 @@ export function Header() {
         <View style={styles.actions}>
           <SyncIndicator />
           <IconButton icon="link" label="Links" onPress={() => router.push('/links')} />
-          <IconButton icon="person.crop.circle" label="Settings" onPress={() => router.push('/settings')} />
+          <IconButton icon="person.crop.circle" label="Settings" onPress={() => openSettings('/settings')} />
         </View>
       </View>
       {note ? <NoteStrip current={date} /> : <WeekStrip date={date} today={today} />}
@@ -210,7 +221,7 @@ function SyncIndicator() {
     <Animated.View entering={shown.delayed ? FadeIn.duration(INDICATOR_FADE) : undefined}>
       <Pressable
         // Straight to Sync: that screen is where the reason and the way out are.
-        onPress={() => router.push('/settings/sync')}
+        onPress={() => openSettings('/settings/sync')}
         hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
         accessibilityRole="button"
         accessibilityLabel={shown.label}

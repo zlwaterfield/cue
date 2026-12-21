@@ -16,10 +16,11 @@ SplashScreen.setOptions({ fade: true, duration: 150 })
 export default function RootLayout() {
   const c = useColors()
   const insets = useSafeAreaInsets()
+  // Android draws a sheet down behind the navigation bar, so its content is kept clear of it.
   const sheet = {
     presentation: 'formSheet' as const,
     sheetGrabberVisible: true,
-    contentStyle: { backgroundColor: c.bgElevated }
+    contentStyle: { backgroundColor: c.bgElevated, ...(Platform.OS === 'android' ? { paddingBottom: insets.bottom } : {}) }
   }
   // iOS shows a modal as a card below the status bar. Android shows it full screen, edge to
   // edge, so the status bar and the gesture bar are kept clear here.
