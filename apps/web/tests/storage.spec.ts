@@ -4,20 +4,9 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, expect, test, type Page } from '@playwright/test'
+import { open, ready, saved, today } from './page'
 
 /** Whether what you write survives the ways a browser takes a page away. */
-
-const ready = (page: Page) => page.waitForFunction(() => document.activeElement?.getAttribute('data-editable-id')?.startsWith('ghost:'))
-
-async function open(page: Page): Promise<void> {
-  await page.goto('/')
-  await ready(page)
-}
-
-const today = (page: Page): Promise<string[]> =>
-  page.evaluate(() => [...document.querySelectorAll('.day.is-today .row:not(.is-ghost) .text')].map((el) => el.textContent ?? ''))
-
-const saved = (page: Page) => expect.poll(() => page.evaluate(() => window.cue!.search('line', 500).then((r) => r.length)))
 
 const unsavedKeys = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cue:unsaved:')).length)
 
@@ -73,6 +62,20 @@ test('a leftover older than the stored line doesn’t replace it', async ({ page
   await ready(page)
   expect(await today(page)).toEqual(['line new'])
   expect(await unsavedKeys(page)).toBe(0)
+})
+
+test('a leftover replaces what the same page had sent before it, however late that was stored', async ({ page }) => {
+  await open(page)
+  await page.keyboard.type('line ha')
+  await saved(page).toBe(1)
+  await page.evaluate(async () => {
+    const [{ id, date }] = await window.cue!.search('line')
+    const item = (await window.cue!.loadDates([date])).find((i) => i.id === id)!
+    localStorage.setItem('cue:unsaved:new', JSON.stringify({ at: item.updatedAt - 5, items: [{ ...item, text: 'line half typed' }], sent: [item] }))
+  })
+  await page.reload()
+  await ready(page)
+  expect(await today(page)).toEqual(['line half typed'])
 })
 
 test('a second tab waits, and opens with everything once the first closes', async ({ page, context }) => {

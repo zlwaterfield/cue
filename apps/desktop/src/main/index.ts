@@ -10,9 +10,10 @@ import { openDatabase } from './db'
 import { LinkPreviews } from './links'
 import { buildMenu } from './menu'
 import { backupJSON, exportMarkdown, importJSON, readText, runDailyBackup } from './portability'
-import { isTextOnlyChange, Repository } from '@shared/repository'
-import { SyncService } from './sync/service'
+import { Repository } from '@shared/repository'
+import { awaitBrowserReturn } from './sync/browserReturn'
 import { UpdateService } from './updates'
+import { SyncService } from '@shared/sync/service'
 import type { SyncConfig } from '@shared/sync/supabase'
 
 // Tests and power users can point Cue at a different data directory. Unpackaged
@@ -58,11 +59,12 @@ function start(): void {
   applyTheme(repo.getSettings().theme)
   sync = new SyncService(repo, {
     config: syncConfig(),
+    here: 'on this Mac',
     // Tests can't answer a Keychain prompt, so they keep the session unencrypted.
     cipher: isTest ? undefined : keychainCipher,
     onState: (state) => broadcast('sync:state', state),
     onRemoteChanges: (items) => broadcast('items:changed', items),
-    openBrowser: (url) => shell.openExternal(url)
+    browser: { open: (url) => shell.openExternal(url), awaitReturn: () => awaitBrowserReturn() }
   })
   links = new LinkPreviews(join(dataDir, 'links.sqlite'), (input, init) => net.fetch(input, init), (url, preview) =>
     broadcast('links:preview', { url, preview })
@@ -277,28 +279,12 @@ function broadcast(channel: string, payload: unknown): void {
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channel, payload)
 }
 
-/**
- * Store edits from the editor. With sync on, anything but typing (a new line, a move, a
- * toggle, a delete) goes to the server right away rather than after the typing pause.
- */
-function saveItems(items: Item[]): Item[] {
-  const soon =
-    sync.isOn() &&
-    items.some((item) => {
-      const existing = typeof item?.id === 'string' ? repo.get(item.id) : null
-      return !existing || !isTextOnlyChange(existing, item)
-    })
-  const saved = repo.saveItems(items)
-  if (saved.length) sync.localChange({ soon })
-  return saved
-}
-
 function registerIpc(): void {
   ipcMain.handle('items:load', (_e, dates: string[]) => repo.loadDates(dates))
-  ipcMain.handle('items:save', (_e, items: Item[]) => saveItems(items).map(({ id, version }) => ({ id, version })))
+  ipcMain.handle('items:save', (_e, items: Item[]) => sync.save(items).map(({ id, version }) => ({ id, version })))
   ipcMain.on('items:saveSync', (event, items: Item[]) => {
     try {
-      saveItems(items)
+      sync.save(items)
       event.returnValue = true
     } catch (error) {
       console.error('Synchronous save failed', error)

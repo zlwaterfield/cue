@@ -1,24 +1,52 @@
 import { collectLinks, filterLinks } from '@shared/linkList'
-import { Repository } from '@shared/repository'
+import { Repository, sameContent } from '@shared/repository'
+import { SyncService } from '@shared/sync/service'
+import type { Account } from '@shared/sync/supabase'
 import type { Item } from '@shared/types'
 import { openDatabase } from './db'
-import type { Message, Request, StorageApi, Unsaved } from './protocol'
+import type { JoinAnswer, Message, Request, WorkerApi } from './protocol'
 
 /**
- * The storage worker: to the web app what the main process is to the Mac app. It owns the
- * SQLite database and runs the shared repository over it.
+ * The worker: to the web app what the main process is to the Mac app. It owns the SQLite
+ * database, runs the shared repository over it, and syncs it (`core/sync/service.ts`).
  */
 
-/** Each method answers synchronously, so requests are handled in the order they were sent. */
-type Sync<T> = { [K in keyof T]: T[K] extends (...args: infer A) => Promise<infer R> ? (...args: A) => R : never }
+/**
+ * Storage calls answer synchronously, so they're handled in the order they were sent. Only
+ * the account ones wait for anything.
+ */
+type Handlers = {
+  [K in keyof WorkerApi]: WorkerApi[K] extends (...args: infer A) => Promise<infer R> ? (...args: A) => R | Promise<R> : never
+}
 
 const send = (message: Message): void => self.postMessage(message)
 
-function serve(repo: Repository): Sync<StorageApi> {
-  const save = (items: Item[]) => repo.saveItems(items).map(({ id, version }) => ({ id, version }))
+function serve(repo: Repository): Handlers {
+  let answerJoin: (answer: JoinAnswer) => void = () => {}
+
+  /** Lines written before signing in may be anyone's, or only a try-out, so ask about them. */
+  const confirmJoin = async ({ email }: Account): Promise<boolean> => {
+    const lines = repo.allItems().filter((item) => item.text.trim()).length
+    if (!lines) return true
+    const answer = await new Promise<JoinAnswer>((resolve) => {
+      answerJoin = resolve
+      send({ type: 'join', email, lines })
+    })
+    if (answer === 'delete') repo.forgetItems()
+    return answer !== 'cancel'
+  }
+
+  const sync = new SyncService(repo, {
+    config: __CUE_SUPABASE_URL__ && __CUE_SUPABASE_KEY__ ? { url: __CUE_SUPABASE_URL__, key: __CUE_SUPABASE_KEY__ } : null,
+    here: 'in this browser',
+    confirmJoin,
+    onState: (state) => send({ type: 'sync', state }),
+    onRemoteChanges: (items) => send({ type: 'items', items })
+  })
+
   return {
     loadDates: (dates) => repo.loadDates(dates),
-    saveItems: save,
+    saveItems: (items) => sync.save(items).map(({ id, version }) => ({ id, version })),
     search: (query, limit) => repo.search(query, limit),
     datesWithItems: (from, to) => repo.datesWithItems(from, to),
     datesWithOpenTodos: (from, to) => repo.datesWithOpenTodos(from, to),
@@ -26,16 +54,38 @@ function serve(repo: Repository): Sync<StorageApi> {
     setSettings: (patch) => repo.setSettings(patch),
     // No page previews in a browser (CORS), so links are found by the words around them.
     links: (query, limit = 200) => filterLinks(collectLinks(repo.linkLines()), query, () => undefined, limit),
-    recover: (unsaved: Unsaved[]) => {
-      for (const { at, items } of unsaved) save(items.filter((item) => (repo.get(item.id)?.updatedAt ?? 0) <= at))
-    }
+    recover: (unsaved) => {
+      for (const { at, items, sent } of unsaved) {
+        const isNewer = (item: Item): boolean => {
+          const stored = repo.get(item.id)
+          if (!stored || stored.updatedAt <= at) return true
+          // Stored since, but only what that page had sent before this.
+          return sent.some((older) => older.id === item.id && sameContent(older, stored))
+        }
+        sync.save(items.filter(isNewer))
+      }
+    },
+
+    syncState: () => sync.state(),
+    startSync: () => sync.start(),
+    resumeSync: () => sync.resume(),
+    pushNow: () => (sync.hasUnsentChanges() ? sync.flush(PUSH_WAIT) : undefined),
+    sendCode: (email) => sync.sendCode(email),
+    verifyCode: (email, code) => sync.verifyCode(email, code),
+    syncNow: () => sync.syncNow(),
+    signOut: () => sync.signOut(),
+    deleteAccount: () => sync.deleteAccount(),
+    answerJoin: (answer) => answerJoin(answer)
   }
 }
+
+/** Nothing waits on the answer to `pushNow`; the push itself has its own deadline. */
+const PUSH_WAIT = 20_000
 
 const opening = open()
 
 /** Holds the lock, and so the database, for as long as this worker lives. */
-async function open(): Promise<Sync<StorageApi>> {
+async function open(): Promise<Handlers> {
   await new Promise<void>((acquired) => {
     const hold = (): Promise<never> => {
       acquired()
@@ -58,7 +108,7 @@ opening.then(
 self.onmessage = async ({ data: { id, method, args } }: MessageEvent<Request>) => {
   try {
     const api = await opening
-    const value = (api[method] as (...args: unknown[]) => unknown)(...args)
+    const value = await (api[method] as (...args: unknown[]) => unknown)(...args)
     send({ type: 'result', id, value })
   } catch (error) {
     send({ type: 'error', id, message: error instanceof Error ? error.message : String(error) })

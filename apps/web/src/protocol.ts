@@ -1,9 +1,9 @@
 import type { LinkResults } from '@shared/linkList'
-import type { CueBridge, Item } from '@shared/types'
+import type { CueBridge, Item, SyncResult, SyncState } from '@shared/types'
 
 /**
- * What the page and the storage worker say to each other: the browser's version of the Mac
- * app's IPC (`apps/desktop/src/preload/index.ts`).
+ * What the page and the worker say to each other: the browser's version of the Mac app's IPC
+ * (`apps/desktop/src/preload/index.ts`).
  */
 
 /** Edits written to localStorage as the page went away, in case the worker never got them. */
@@ -12,17 +12,37 @@ export interface Unsaved {
   /** When, in epoch milliseconds. */
   at: number
   items: Item[]
+  /** Older edits still on their way to the worker then, which it may have stored since. */
+  sent: Item[]
 }
 
 /** The calls the worker answers. The rest of `CueBridge` belongs to the page. */
-export interface StorageApi
+export interface WorkerApi
   extends Pick<CueBridge, 'loadDates' | 'saveItems' | 'search' | 'datesWithItems' | 'datesWithOpenTodos' | 'getSettings' | 'setSettings'> {
   links(query: string, limit?: number): Promise<LinkResults>
   /** Save what an earlier page left behind, except where the stored line is newer. */
   recover(unsaved: Unsaved[]): Promise<void>
+
+  syncState(): Promise<SyncState>
+  /** The first screen is up: carry on syncing if this browser was signed in. */
+  startSync(): Promise<void>
+  /** Back in front, or back online. */
+  resumeSync(): Promise<void>
+  /** Leaving: send what's waiting now rather than after the typing pause. */
+  pushNow(): Promise<void>
+  sendCode(email: string): Promise<SyncResult>
+  verifyCode(email: string, code: string): Promise<SyncResult>
+  syncNow(): Promise<SyncResult>
+  signOut(): Promise<void>
+  deleteAccount(): Promise<SyncResult>
+  /** The answer to a `join` message. */
+  answerJoin(answer: JoinAnswer): Promise<void>
 }
 
-export type Method = keyof StorageApi
+/** What to do with the notes already in this browser when it signs in to an account. */
+export type JoinAnswer = 'add' | 'delete' | 'cancel'
+
+export type Method = keyof WorkerApi
 
 export interface Request {
   id: number
@@ -38,3 +58,8 @@ export type Message =
   | { type: 'failed'; message: string }
   | { type: 'result'; id: number; value: unknown }
   | { type: 'error'; id: number; message: string }
+  | { type: 'sync'; state: SyncState }
+  /** Lines that changed on another device, already stored. */
+  | { type: 'items'; items: Item[] }
+  /** Signing in to `email` with `lines` lines already here. Sign-in waits for `answerJoin`. */
+  | { type: 'join'; email: string; lines: number }

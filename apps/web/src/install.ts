@@ -15,9 +15,10 @@ notice.setAttribute('role', 'status')
 notice.style.cssText = 'position: fixed; inset: 0; display: grid; place-content: center; margin: 0; padding: 24px; text-align: center; color: var(--text-2)'
 
 // The renderer draws nothing until storage answers, so until then this is all there is.
-window.cue = createBridge((state) => {
+export const bridge = createBridge((state) => {
   const text = NOTICES[state]
   notice.textContent = text ?? ''
   if (text) document.body.append(notice)
   else notice.remove()
 })
+window.cue = bridge

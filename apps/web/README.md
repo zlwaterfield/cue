@@ -1,14 +1,16 @@
 # Cue in a browser
 
-A spike, to find out whether a browser can store notes as safely and as fast as the Mac app.
-It can, in Chromium. It isn't a product yet: there's no sync, and notes live only in the
-browser you write them in.
+The Mac app's editor, storage and sync in a browser. It isn't launched yet: see what's missing,
+below. Notes live in the browser, and sync with an email sign-in if the build has a sync server.
 
 ```sh
 pnpm install
 pnpm dev
-pnpm test     # builds, then runs tests/storage.spec.ts
+pnpm test     # builds, then runs the tests (sync's are skipped without a server)
 pnpm bench    # builds, then measures against the Mac's budgets
+
+# Against a local Supabase (docs/SYNC.md):
+CUE_SUPABASE_URL=http://127.0.0.1:54321 CUE_SUPABASE_KEY=<publishable key> pnpm test:sync
 ```
 
 If Playwright's own browser can't be downloaded, set `CUE_CHROMIUM` to another Chromium.
@@ -22,8 +24,9 @@ itself, imported from `apps/desktop/src/renderer`, and the repository is `core/`
 | --- | --- |
 | `src/main.ts` | Installs the bridge, then runs the Mac renderer's own `main.tsx`. |
 | `src/install.ts` | Sets `window.cue`, and says so when storage is busy or missing. |
-| `src/bridge.ts` | `CueBridge` in a page: storage goes to the worker, the rest is browser APIs. |
-| `src/worker.ts` | Holds the database and answers with `Repository`. |
+| `src/bridge.ts` | `CueBridge` in a page: storage and sync go to the worker, the rest is browser APIs. |
+| `src/worker.ts` | Holds the database (`Repository`) and syncs it (`core/sync/service.ts`). |
+| `src/ask.ts` | The Mac's alerts, as a dialog. |
 | `src/db.ts` | SQLite's WebAssembly build as a `SqlDatabase`, stored in OPFS. |
 | `src/unsaved.ts` | The last edits as the page closes. |
 
@@ -43,12 +46,12 @@ itself, imported from `apps/desktop/src/renderer`, and the repository is `core/`
 
 ## What's missing
 
-- Safari and Firefox haven't been tried. Safari is the one to worry about: it can clear a
-  site's storage after a week of use without a visit to it.
-- Sync, sign-in, export, import and link previews.
+- Firefox hasn't been tried. Safari has only been tried by hand, before sync; it can clear a
+  site's storage after a week of use without a visit to it, taking anything not synced.
+- Sign in with Apple, export, import and link previews.
 - The light and dark setting is saved but does nothing: the styles follow the system, and on
   the Mac it's Electron that overrides it.
 - Shortcuts are always shown with ⌘, though Ctrl is what works on Windows and Linux. The browser
   keeps some for itself (⌘N, ⌘T, ⌘W).
-- The title bar still leaves room for the Mac's window buttons, and Settings says "this Mac".
+- The title bar still leaves room for the Mac's window buttons.
 - A page left open while a newer version upgrades the database needs to be told to reload.

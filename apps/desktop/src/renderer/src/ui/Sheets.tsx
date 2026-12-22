@@ -5,7 +5,7 @@ import { PRIVACY_URL, TERMS_URL } from '@shared/terms'
 import type { Settings, UpdateState } from '@shared/types'
 import lockupDark from '../assets/cue-lockup-on-dark.svg'
 import lockupLight from '../assets/cue-lockup-on-light.svg'
-import { backend, isDesktop } from '../data/backend'
+import { backend, here, isDesktop } from '../data/backend'
 import { controller } from '../editor/controller'
 import { refreshSync, syncState } from '../store/sync'
 import { checkForUpdates, updateState } from '../store/updates'
@@ -349,7 +349,7 @@ function Settings({ opensOn }: { opensOn: SettingsCategory }) {
                 <div className="setting">
                   <div>
                     <div className="setting-label">Export</div>
-                    <div className="setting-help">Everything is stored on this Mac and saved as you type.</div>
+                    <div className="setting-help">Everything is stored {here} and saved as you type.</div>
                   </div>
                   <div className="setting-actions">
                     <button className="button" onClick={run('export.markdown')} disabled={!isDesktop}>

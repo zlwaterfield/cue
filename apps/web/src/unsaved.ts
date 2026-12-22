@@ -10,11 +10,14 @@ import type { Unsaved } from './protocol'
 
 const PREFIX = 'cue:unsaved:'
 
-/** Returns the function to call once the edits are in the database. */
-export function keepUnsaved(items: Item[]): () => void {
+/**
+ * `sent` is what the worker hasn't confirmed yet. Returns the function to call once the edits
+ * are in the database.
+ */
+export function keepUnsaved(items: Item[], sent: Item[]): () => void {
   const id = PREFIX + crypto.randomUUID()
   try {
-    localStorage.setItem(id, JSON.stringify({ at: Date.now(), items }))
+    localStorage.setItem(id, JSON.stringify({ at: Date.now(), items, sent } satisfies Omit<Unsaved, 'id'>))
   } catch (error) {
     // Full, or turned off. The worker has still been sent them.
     console.error('Couldn’t keep the last edits', error)
@@ -28,7 +31,8 @@ export function readUnsaved(): Unsaved[] {
   for (const id of Object.keys(localStorage)) {
     if (!id.startsWith(PREFIX)) continue
     try {
-      out.push({ id, ...(JSON.parse(localStorage.getItem(id)!) as Omit<Unsaved, 'id'>) })
+      const { at, items, sent = [] } = JSON.parse(localStorage.getItem(id)!) as Omit<Unsaved, 'id' | 'sent'> & { sent?: Item[] }
+      out.push({ id, at, items, sent })
     } catch {
       localStorage.removeItem(id)
     }

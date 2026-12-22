@@ -198,7 +198,8 @@ server: your own Supabase project, set up as in [docs/SYNC.md](docs/SYNC.md).
 - **Shared core:** both apps share [`core`](core): the data model, storage, sync engine and
   every editing operation.
 - **The folders:** `apps/desktop` (Mac) and `apps/mobile` (iPhone) are the two apps, each
-  installed and built on its own; `core` is what they share; `site` is usecue.today;
+  installed and built on its own; `apps/web` is Cue in a browser, not launched yet; `core` is
+  what they share; `site` is usecue.today;
   `supabase` is the sync server and the MCP endpoint.
 - **Sync:** an optional Supabase backend (Postgres, Auth, Realtime), newest edit wins per
   item.

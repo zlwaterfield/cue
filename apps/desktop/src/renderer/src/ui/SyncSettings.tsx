@@ -3,14 +3,14 @@ import { statusLine } from '@shared/sync/status'
 import { PRIVACY_URL, TERMS_URL } from '@shared/terms'
 import { isEmailAddress, NOT_AN_EMAIL } from '@shared/text'
 import type { SyncResult, SyncState } from '@shared/types'
-import { backend } from '../data/backend'
+import { backend, here, isDesktop } from '../data/backend'
 import { syncState } from '../store/sync'
 import { useStore } from '../store/ui'
 
 /**
  * The Sync pane in Settings. Sync is off until you sign in, with Apple or with your email
- * and a six-digit code. Builds without a sync server have no Sync category at all. The
- * words are the iPhone's (`shared/sync/status`).
+ * and a six-digit code; on the web, with your email only. Builds without a sync server have
+ * no Sync category at all. The words are the iPhone's (`shared/sync/status`).
  */
 export function SyncSettings() {
   const state = useStore(syncState, (s) => s)
@@ -62,7 +62,7 @@ function SignedIn({ state }: { state: SyncState }) {
       <div className="setting">
         <div>
           <div className="setting-label">Turn off sync</div>
-          <div className="setting-help">Every note stays on this Mac. Turn sync back on any time.</div>
+          <div className="setting-help">Every note stays {here}. Turn sync back on any time.</div>
         </div>
         <button className="button is-quiet" onClick={() => void backend.sync.signOut()}>
           Turn Off Sync
@@ -71,7 +71,7 @@ function SignedIn({ state }: { state: SyncState }) {
       <div className="setting">
         <div>
           <div className="setting-label">Delete account</div>
-          <div className="setting-help">Deletes your account and its notes from the sync server. Notes on this Mac stay here.</div>
+          <div className="setting-help">Deletes your account and its notes from the sync server. Notes {here} stay here.</div>
         </div>
         <button className="button is-quiet" onClick={() => void deleteAccount()}>
           Delete Account…
@@ -109,7 +109,9 @@ function SignIn({ state }: { state: SyncState }) {
     const result = await action()
     setBusy(null)
     if (result.ok) onSuccess?.()
-    else setError(result.error)
+    else if (result.error) setError(result.error)
+    // Cancelled, and the code is used up: start over.
+    else go({ kind: 'off' })
   }
 
   const sendCode = (address: string): void => {
@@ -169,13 +171,15 @@ function SignIn({ state }: { state: SyncState }) {
     help = 'Finish signing in with Apple in your browser.'
   } else if (step.kind === 'email') {
     label = 'Turn on sync'
-    help = 'Continue with Apple, or enter your email and we’ll send a six-digit code.'
+    help = isDesktop
+      ? 'Continue with Apple, or enter your email and we’ll send a six-digit code.'
+      : 'Enter your email and we’ll send a six-digit code. If you already sync your Mac or iPhone, use the email shown there under Settings ▸ Sync.'
   } else if (state.needsSignIn) {
     label = 'Sync has stopped'
     help = <span className="setting-notice">{state.message}</span>
   } else {
     label = 'Sync is off'
-    help = 'Your notes are stored only on this Mac. Turn on sync to keep them on your other devices too.'
+    help = `Your notes are stored only ${here}. Turn on sync to keep them on your other devices too.`
   }
 
   return (
@@ -220,9 +224,11 @@ function SignIn({ state }: { state: SyncState }) {
       {step.kind === 'off' && previous && <Agreement />}
       {step.kind === 'email' && (
         <>
-          <div className="button-row">
-            <AppleButton onClick={signInWithApple} disabled={!!busy} />
-          </div>
+          {isDesktop && (
+            <div className="button-row">
+              <AppleButton onClick={signInWithApple} disabled={!!busy} />
+            </div>
+          )}
           <form className="inline-form" onSubmit={submitEmail} noValidate>
             <input
               className="field"

@@ -1,21 +1,32 @@
-import { SYNC_OFF, UPDATES_OFF, type CueBridge } from '@shared/types'
-import type { Message, Method, Request, StorageApi } from './protocol'
+import { UPDATES_OFF, type CueBridge, type Item, type SyncState } from '@shared/types'
+import { ask } from './ask'
+import type { Message, Method, Request, WorkerApi } from './protocol'
 import { forgetUnsaved, keepUnsaved, readUnsaved } from './unsaved'
 
 /**
- * `window.cue` in a browser. Storage goes to the worker; the rest is what a page can do for
- * itself. Sync, updates, export and link previews aren't here yet.
+ * `window.cue` in a browser. Storage and sync go to the worker; the rest is what a page can
+ * do for itself. Export, import and link previews aren't here yet.
  */
 
 export type StorageState = 'opening' | 'waiting' | 'open' | 'failed'
 
 type Reply = { resolve(value: unknown): void; reject(error: Error): void }
 
-export function createBridge(onState: (state: StorageState) => void): CueBridge {
+const ADD = 'Add Notes'
+const DELETE = 'Delete Notes'
+const DELETE_ACCOUNT = 'Delete Account'
+
+export function createBridge(onState: (state: StorageState) => void): CueBridge & { pushNow(): void } {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'cue-storage' })
   const replies = new Map<number, Reply>()
   let lastId = 0
   let isOpen = false
+  const syncListeners = new Set<(state: SyncState) => void>()
+  const itemListeners = new Set<(items: Item[]) => void>()
+  /** Saves the worker hasn't answered yet. */
+  const saving = new Set<Item[]>()
+  /** Signing in deleted the lines that were here, which the page is still showing. */
+  let deleted = false
   let opened!: () => void
   /** Never settles if the database can't be opened: the page says so instead of starting. */
   const ready = new Promise<void>((resolve) => (opened = resolve))
@@ -44,10 +55,23 @@ export function createBridge(onState: (state: StorageState) => void): CueBridge 
     opened()
   }
 
+  const askToJoin = async (email: string, lines: number): Promise<void> => {
+    const answer = await ask(
+      'Add this browser’s notes to your account?',
+      `There ${lines === 1 ? 'is 1 line' : `are ${lines} lines`} in this browser already. Add ${lines === 1 ? 'it' : 'them'} to the notes in ${email}, or delete ${lines === 1 ? 'it' : 'them'} for good.`,
+      ['Cancel', DELETE, ADD]
+    )
+    deleted = answer === DELETE
+    void post('answerJoin', [answer === ADD ? 'add' : deleted ? 'delete' : 'cancel'])
+  }
+
   worker.onmessage = ({ data }: MessageEvent<Message>) => {
     if (data.type === 'waiting') onState('waiting')
     else if (data.type === 'failed') fail(data.message)
     else if (data.type === 'open') start().catch((error) => fail(String(error)))
+    else if (data.type === 'sync') for (const listener of syncListeners) listener(data.state)
+    else if (data.type === 'items') for (const listener of itemListeners) listener(data.items)
+    else if (data.type === 'join') void askToJoin(data.email, data.lines)
     else {
       const reply = replies.get(data.id)
       replies.delete(data.id)
@@ -64,18 +88,40 @@ export function createBridge(onState: (state: StorageState) => void): CueBridge 
   // then would let `saveItemsSync` overtake an earlier save and be overwritten by it.
   const call =
     <M extends Method>(method: M) =>
-    (...args: Parameters<StorageApi[M]>): ReturnType<StorageApi[M]> =>
-      (isOpen ? post(method, args) : ready.then(() => post(method, args))) as ReturnType<StorageApi[M]>
+    (...args: Parameters<WorkerApi[M]>): ReturnType<WorkerApi[M]> =>
+      (isOpen ? post(method, args) : ready.then(() => post(method, args))) as ReturnType<WorkerApi[M]>
+
+  const saveItems = call('saveItems')
 
   const later = async () => ({ ok: false as const, error: 'This isn’t in the web version yet.' })
   const never = (): (() => void) => () => {}
+  const listen =
+    <T>(listeners: Set<(value: T) => void>) =>
+    (listener: (value: T) => void): (() => void) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
+
+  // Hints from the server don't reach a sleeping computer or a frozen tab, so catch up.
+  const resume = call('resumeSync')
+  window.addEventListener('focus', () => void resume())
+  window.addEventListener('online', () => void resume())
+  // Phones can come back to a page without giving it focus.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void resume()
+  })
 
   return {
     platform: 'web',
+    /** Send what's waiting to the server now: the page is being left. */
+    pushNow: () => void call('pushNow')(),
     loadDates: call('loadDates'),
-    saveItems: call('saveItems'),
+    saveItems: (items) => {
+      saving.add(items)
+      return saveItems(items).finally(() => saving.delete(items))
+    },
     saveItemsSync: (items) => {
-      const saved = keepUnsaved(items)
+      const saved = keepUnsaved(items, [...saving].flat())
       post('saveItems', [items]).then(saved, (error) => console.error('Final save failed', error))
     },
     search: call('search'),
@@ -95,19 +141,32 @@ export function createBridge(onState: (state: StorageState) => void): CueBridge 
     linkPreview: async () => null,
     onLinkPreview: never,
     links: call('links'),
-    markInteractive: () => {},
+    markInteractive: () => void call('startSync')(),
     onCommand: never,
-    onItemsChanged: never,
+    onItemsChanged: listen(itemListeners),
     sync: {
-      getState: async () => SYNC_OFF,
-      onState: never,
-      sendCode: later,
-      verifyCode: later,
+      getState: call('syncState'),
+      onState: listen(syncListeners),
+      sendCode: call('sendCode'),
+      verifyCode: async (email, code) => {
+        deleted = false
+        const result = await call('verifyCode')(email, code)
+        // The page still holds the deleted lines, and Undo could bring them back.
+        if (deleted) location.reload()
+        return result
+      },
       signInWithApple: later,
       cancelSignIn: () => {},
-      syncNow: later,
-      signOut: async () => {},
-      deleteAccount: async () => null
+      syncNow: call('syncNow'),
+      signOut: call('signOut'),
+      deleteAccount: async () => {
+        const answer = await ask(
+          'Delete your sync account?',
+          'Your notes are removed from the sync server and your other devices stop syncing. Notes in this browser stay here.',
+          ['Cancel', DELETE_ACCOUNT]
+        )
+        return answer === DELETE_ACCOUNT ? call('deleteAccount')() : null
+      }
     },
     updates: { getState: async () => UPDATES_OFF, onState: never, check: async () => UPDATES_OFF, install: () => {} }
   }

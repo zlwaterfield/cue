@@ -103,7 +103,7 @@ the same path an import uses, with one rule: **an edit in progress always wins.*
 - Undo reverses only what your action changed, so it never takes back another device's
   newer edit (see [ARCHITECTURE.md](ARCHITECTURE.md#undo)).
 
-### The service (`apps/desktop/src/main/sync/service.ts`)
+### The service (`core/sync/service.ts`)
 
 - **Off by default.** Until someone signs in, it does nothing. `@supabase/supabase-js` is
   a separate chunk loaded only on sign-in, or at launch if this Mac was signed in. Startup is
@@ -258,7 +258,8 @@ functions are in [`supabase/migrations`](../supabase/migrations).
    Apple provider, the iPhone and Mac say "This sync server doesn’t offer Sign in with
    Apple. Use your email instead."
 5. Build Cue with the project URL and publishable (or anon) key. Put them in
-   `.env.production.local`, in `apps/desktop/` for the Mac and `apps/mobile/` for the iPhone:
+   `.env.production.local`, in `apps/desktop/` for the Mac, `apps/mobile/` for the iPhone and
+   `apps/web/` for the web (which also names the server in `vercel.json`):
 
    ```sh
    CUE_SUPABASE_URL=https://<project>.supabase.co
@@ -315,6 +316,30 @@ npx supabase stop
   waiting for the browser and cancelling there or in Cue, and signing in again (or not)
   after the server ends the session. The local stack can't finish a Mac Apple sign-in
   (Apple only returns to HTTPS), so a full one needs a hosted project.
+
+## Web
+
+The web app ([apps/web/](../apps/web)) runs the Mac's service, engine and transport in its
+Web Worker, beside the database. What differs:
+
+- **Email codes only.** Sign in with Apple comes back to a loopback server on the Mac, which
+  a page can't be. Someone who used Apple elsewhere signs in with the email shown in
+  Settings ▸ Sync there, which is the same account.
+- **It asks before joining.** Lines already in the browser may be a try-out, or someone
+  else's, so signing in to an account they haven't synced with asks whether to add or delete
+  them (`confirmJoin`). Cancel signs out again. Deleting takes them off this browser only
+  (`Repository.forgetItems`): it records no deletions, so nothing goes from the account.
+- **The session isn't encrypted.** A page has no Keychain. It's in the browser's private
+  storage for the site (OPFS), next to the notes, and only the worker reads it. The page's
+  own policy lets it connect to nothing but its own origin, and the worker's (`vercel.json`)
+  adds only the sync server.
+- **Leaving.** Hiding or closing the tab sends what's waiting at once. The browser may stop
+  the worker before it's gone, and then it goes the next time Cue opens there.
+- **Coming back.** It catches up when the tab is shown or gets focus, and when the browser
+  says it's back online.
+
+`pnpm test:sync` in `apps/web` runs all of this against a local Supabase, two browsers at a
+time.
 
 ## Mobile
 

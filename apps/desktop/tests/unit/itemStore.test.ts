@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Backend } from '../../src/renderer/src/data/backend'
-import { ItemStore } from '@shared/itemStore'
+import { ItemStore, PersistenceQueue } from '@shared/itemStore'
 import type { Item } from '@shared/types'
 import { newItem } from './helpers'
 
@@ -114,5 +114,44 @@ describe('ItemStore.reset (an account signs out of the phone)', () => {
     stop()
     store.reset()
     expect(seen).toEqual([true])
+  })
+})
+
+describe('saving as the app closes', () => {
+  /** A save that is still on its way until `answer` is called. */
+  function closing() {
+    const sync = vi.fn<(items: Item[]) => void>()
+    const sent: Item[][] = []
+    let answer!: { resolve(): void; reject(error: Error): void }
+    const queue = new PersistenceQueue({
+      loadDates: async () => [],
+      saveItems: (items) => {
+        sent.push(items)
+        return new Promise((resolve, reject) => (answer = { resolve: () => resolve([]), reject }))
+      },
+      saveItemsSync: sync
+    })
+    const older = newItem({ text: 'line' })
+    const newer = { ...older, text: 'line one' }
+    queue.enqueue([older])
+    void queue.flush()
+    queue.enqueue([newer])
+    queue.flushSync()
+    return { queue, sync, sent, newer, answer: () => answer }
+  }
+
+  it('sends the newest text again when asked twice, not the older one on its way', () => {
+    const { queue, sync, newer } = closing()
+    queue.flushSync()
+    expect(sync.mock.calls).toEqual([[[newer]], [[newer]]])
+  })
+
+  it('tries the newest text again if the save on its way fails', async () => {
+    const { queue, sent, newer, answer } = closing()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    answer().reject(new Error('disk full'))
+    await vi.waitFor(() => expect(queue.status.state).toBe('error'))
+    void queue.flush()
+    expect(sent.at(-1)).toEqual([newer])
   })
 })

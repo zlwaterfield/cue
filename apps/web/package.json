@@ -2,7 +2,7 @@
   "name": "cue-web",
   "version": "0.0.0",
   "private": true,
-  "description": "Cue in a browser: the Mac app's editor over SQLite in a Web Worker. A spike.",
+  "description": "Cue in a browser: the Mac app's editor over SQLite and sync in a Web Worker.",
   "packageManager": "pnpm@11.20.0",
   "type": "module",
   "license": "MIT",
@@ -11,8 +11,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vite build && playwright test",
-    "bench": "vite build && node scripts/bench.mjs"
+    "test": "vite build --mode test && playwright test",
+    "test:sync": "vite build --mode test && playwright test tests/sync.spec.ts",
+    "bench": "vite build --mode test && node scripts/bench.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",

@@ -94,7 +94,7 @@ export function validateItem(input: unknown): Item {
   }
 }
 
-function sameContent(a: Item, b: Item): boolean {
+export function sameContent(a: Item, b: Item): boolean {
   return (
     a.date === b.date &&
     a.parentId === b.parentId &&
@@ -419,6 +419,14 @@ export class Repository {
     this.db.exec(
       'INSERT INTO outbox (item_id, version) SELECT id, version FROM items WHERE true ON CONFLICT (item_id) DO UPDATE SET version = excluded.version'
     )
+  }
+
+  /**
+   * Take every item off this device without recording deletions, so nothing is deleted
+   * anywhere else. What wasn't uploaded is gone.
+   */
+  forgetItems(): void {
+    transaction(this.db, () => this.db.exec('DELETE FROM outbox; DELETE FROM items;'))
   }
 
   private write(item: Item): void {
