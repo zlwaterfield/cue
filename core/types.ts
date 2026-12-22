@@ -146,15 +146,16 @@ export interface SyncBridge {
   cancelSignIn(): void
   /** Offline, this fails with "Offline. Changes will sync when you’re back online." */
   syncNow(): Promise<SyncResult>
-  /** Stop syncing on this Mac (or dismiss `needsSignIn`). Notes stay here. */
+  /** Stop syncing on this Mac (or dismiss `needsSignIn`). Notes stay here; on the web they go, after asking if any would be lost. */
   signOut(): Promise<void>
-  /** Asks for confirmation, then deletes the account and its server copy. Notes stay here. */
+  /** Asks for confirmation, then deletes the account and its server copy. Notes stay on a Mac. */
   deleteAccount(): Promise<SyncResult | null>
 }
 
 /**
  * The Mac app updating itself (`apps/desktop/src/main/updates.ts`). Only builds from
- * `pnpm release` do; everything else reports `available: false` and never checks.
+ * `pnpm release` do; other Mac builds report `available: false` and never check. On the
+ * web, a newer version of the site than the page is running (`apps/web/src/updates.ts`).
  */
 export interface UpdateState {
   /** False when this build doesn't update itself (development, tests, built from source). */

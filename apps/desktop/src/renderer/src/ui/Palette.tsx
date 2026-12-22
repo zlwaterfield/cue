@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { COMMANDS, shortcutKeys, type CommandGroup } from '@shared/commands'
+import type { CommandGroup, CommandMeta } from '@shared/commands'
 import { parseDateInput } from '@shared/dateParse'
 import { isNotePage, notePages, noteTitle } from '../notes/model'
 import { currentPage, linkNote, openNote } from '../notes/actions'
@@ -8,6 +8,7 @@ import { matchRanges, searchTerms } from '@shared/text'
 import type { ISODate, ItemType, SearchResult } from '@shared/types'
 import { backend } from '../data/backend'
 import { controller } from '../editor/controller'
+import { commands, keycaps, keysOf } from '../editor/keys'
 import { itemStore } from '../store/items'
 import { syncState } from '../store/sync'
 import { updateState } from '../store/updates'
@@ -209,7 +210,7 @@ function PalettePanel({ overlay }: { overlay: PaletteOverlay }) {
     // Commands
     const syncAvailable = syncState.get().available
     const updatesAvailable = updateState.get().available
-    const visible = COMMANDS.filter(
+    const visible = commands.filter(
       (c) =>
         !c.paletteHidden &&
         (!c.needsItem || hasTarget) &&
@@ -225,12 +226,12 @@ function PalettePanel({ overlay }: { overlay: PaletteOverlay }) {
       if (id === 'move.nextWeek') return friendlyDate(addDays(startOfWeek(today, settings.weekStartsOn), 7), today)
       return undefined
     }
-    const toEntry = (c: (typeof COMMANDS)[number]): Entry => ({
+    const toEntry = (c: CommandMeta): Entry => ({
       key: c.id,
       icon: commandIcon(c.id),
       title: c.title,
       hint: hintFor(c.id),
-      keys: c.shortcut ? shortcutKeys(c.shortcut) : undefined,
+      keys: c.shortcut ? keycaps(c.shortcut) : undefined,
       group: c.group,
       run: () => runCommand(c.id)
     })
@@ -361,7 +362,7 @@ function PalettePanel({ overlay }: { overlay: PaletteOverlay }) {
         : mode === 'note'
           ? notePages().length > 1
             ? 'No matching notes'
-            : 'No starred notes yet. ⇧⌘N starts one.'
+            : `No starred notes yet. ${keysOf('notes.new') || '“New note”'} starts one.`
           : 'No matching commands'
 
   const highlightedDate = mode === 'date' ? (entries[clamped]?.date ?? null) : null

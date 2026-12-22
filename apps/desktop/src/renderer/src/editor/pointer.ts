@@ -4,6 +4,7 @@ import { ui } from '../store/ui'
 import { backend } from '../data/backend'
 import { controller, ghostId } from './controller'
 import { offsetWithin, rangeFromPoint } from './dom'
+import { hasMod } from './keys'
 import { linkAt } from '@shared/links'
 import * as ops from '@shared/editor/ops'
 
@@ -226,7 +227,7 @@ export function beginItemDrag(e: React.PointerEvent<HTMLElement>, id: string): v
 /** Mouse-down inside an item's text: shift-click range, or drag across rows to select them. */
 export function beginTextPointer(e: React.MouseEvent<HTMLElement>, id: string, date: ISODate): void {
   if (e.button !== 0) return
-  if (e.metaKey) {
+  if (hasMod(e)) {
     // ⌘-click opens a link under the pointer.
     const el = e.currentTarget
     const hit = rangeFromPoint(e.clientX, e.clientY)

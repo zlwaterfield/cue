@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Cue</title>
+    <meta name="description" content="Your daily notes and to-dos, on the web, Mac and iPhone. Every day is a page: open it and type." />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- 'wasm-unsafe-eval' lets SQLite's WebAssembly compile. It doesn't allow eval of JavaScript. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href="../../brand/web/favicon.svg" />
+    <link rel="apple-touch-icon" href="../../brand/web/apple-touch-icon.png" />
+    <script src="/theme.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

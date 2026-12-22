@@ -73,9 +73,10 @@ export class PersistenceQueue {
       if (this.pending.size) this.schedule(this.delay)
       else this.setStatus({ state: 'saved' })
     } catch (error) {
+      const unsaved = this.inflight ?? batch
       this.inflight = null
       // Re-queue anything not superseded by a newer edit, then back off.
-      for (const item of batch) if (!this.pending.has(item.id)) this.pending.set(item.id, item)
+      for (const item of unsaved) if (!this.pending.has(item.id)) this.pending.set(item.id, item)
       this.failures += 1
       this.setStatus({ state: 'error', message: error instanceof Error ? error.message : String(error) })
       this.schedule(Math.min(30_000, 250 * 2 ** this.failures))
@@ -102,15 +103,21 @@ export class PersistenceQueue {
     }
   }
 
-  /** Last-chance save while the app closes. Re-sends any in-flight batch (saves are idempotent). */
+  /**
+   * Last-chance save while the app closes. Re-sends any in-flight batch (saves are idempotent).
+   * A browser can ask twice as it closes a page, so what goes the first time takes the
+   * in-flight batch's place: sending that again would put the older text back.
+   */
   flushSync(): void {
     const batch = new Map<string, Item>()
     for (const item of this.inflight ?? []) batch.set(item.id, item)
     for (const item of this.pending.values()) batch.set(item.id, item)
     if (!batch.size) return
     this.pending.clear()
+    const items = [...batch.values()]
+    if (this.inflight) this.inflight = items
     try {
-      this.backend.saveItemsSync([...batch.values()])
+      this.backend.saveItemsSync(items)
     } catch (error) {
       console.error('Final save failed', error)
     }

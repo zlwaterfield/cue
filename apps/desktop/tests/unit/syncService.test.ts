@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { SessionError, SyncError, type SessionEnd } from '@shared/sync/engine'
 import { MemorySyncServer } from '@shared/sync/memoryServer'
-import { SyncService, type SyncClient } from '../../src/main/sync/service'
+import { SyncService, type SyncClient } from '@shared/sync/service'
+import { awaitBrowserReturn } from '../../src/main/sync/browserReturn'
+import type { Account } from '@shared/sync/supabase'
 import type { Repository } from '@shared/repository'
 import type { SyncState } from '@shared/types'
 import { memoryRepo, newItem } from './helpers'
@@ -26,8 +28,9 @@ function setup(repo: Repository = memoryRepo(), server = new MemorySyncServer(),
     unlisten: vi.fn()
   }
   const connect = vi.fn(async () => client)
-  const service = new SyncService(repo, { config, connect, openBrowser: browser, onState: (s) => states.push(s), onRemoteChanges: () => {} })
-  return { repo, server, service, client, connect, states, browser, endSession: (reason: SessionEnd = 'expired') => signedOut?.(reason) }
+  const confirmJoin = vi.fn(async (_account: Account) => true)
+  const service = new SyncService(repo, { config, here: 'on this Mac', confirmJoin, connect, browser: { open: browser, awaitReturn: () => awaitBrowserReturn() }, onState: (s) => states.push(s), onRemoteChanges: () => {} })
+  return { repo, server, service, client, confirmJoin, connect, states, browser, endSession: (reason: SessionEnd = 'expired') => signedOut?.(reason) }
 }
 
 describe('SyncService', () => {
@@ -43,7 +46,7 @@ describe('SyncService', () => {
   })
 
   it('is unavailable without a configured server', () => {
-    const service = new SyncService(memoryRepo(), { config: null, onState: () => {}, onRemoteChanges: () => {} })
+    const service = new SyncService(memoryRepo(), { config: null, here: 'on this Mac', onState: () => {}, onRemoteChanges: () => {} })
     expect(service.state().available).toBe(false)
   })
 
@@ -239,6 +242,65 @@ describe('SyncService', () => {
     expect(repo.allItems().map((i) => i.text)).toEqual(['stays here'])
   })
 
+  it('takes the notes off this device when asked to, and signing in again brings them back', async () => {
+    const { repo, server, service, client } = setup()
+    repo.saveItems([newItem({ text: 'on the account' })])
+    expect(service.signedInAs()).toBeNull()
+    await service.verifyCode('me@example.com', '1')
+    await vi.waitFor(() => expect(service.state()).toMatchObject({ status: 'idle', pending: 0 }))
+    expect(service.signedInAs()).toBe('me@example.com')
+    // Known after a restart too, before anything has connected.
+    const restarted = setup(repo, server)
+    expect(restarted.service.signedInAs()).toBe('me@example.com')
+    expect(restarted.connect).not.toHaveBeenCalled()
+
+    await service.signOut({ removeNotes: true })
+    expect(repo.allItems()).toEqual([])
+    expect(repo.pendingCount()).toBe(0)
+    expect(service.signedInAs()).toBeNull()
+    expect(client.signOut).toHaveBeenCalled()
+    // Nothing was deleted from the account, and it all comes back.
+    expect(server.snapshot().map((i) => [i.text, i.deleted])).toEqual([['on the account', false]])
+    await service.verifyCode('me@example.com', '1')
+    await vi.waitFor(() => expect(repo.allItems().map((i) => i.text)).toEqual(['on the account']))
+  })
+
+  it('takes the notes off this device with the account, if asked to', async () => {
+    const { repo, service, client } = setup()
+    repo.saveItems([newItem({ text: 'on the account' })])
+    await service.verifyCode('me@example.com', '1')
+    await vi.waitFor(() => expect(service.state()).toMatchObject({ status: 'idle', pending: 0 }))
+    vi.mocked(client.deleteAccount).mockRejectedValueOnce(new Error('offline'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await service.deleteAccount({ removeNotes: true })).toMatchObject({ ok: false })
+    expect(repo.allItems()).toHaveLength(1)
+    expect(await service.deleteAccount({ removeNotes: true })).toEqual({ ok: true })
+    expect(repo.allItems()).toEqual([])
+    expect(service.state()).toMatchObject({ email: null, status: 'off' })
+  })
+
+  it('signs in with Apple by leaving the page and coming back to a new one', async () => {
+    const { repo, server, service } = setup()
+    expect(await service.startAppleSignIn('https://app.test/')).toEqual({ ok: true, url: 'https://appleid.test/auth?redirect=https%3A%2F%2Fapp.test%2F' })
+    expect(service.signedInAs()).toBeNull()
+
+    // The page that comes back signs in first and starts syncing later, once.
+    const back = setup(repo, server)
+    expect(await back.service.finishAppleSignIn('abc')).toEqual({ ok: true })
+    await back.service.start()
+    expect(back.client.exchangeCode).toHaveBeenCalledWith('abc')
+    expect(back.client.listen).toHaveBeenCalledTimes(1)
+    expect(back.service.state()).toMatchObject({ email: 'me@privaterelay.appleid.com' })
+
+    const failed = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(failed.client.appleSignInUrl).mockRejectedValue(new SyncError('No Apple here.'))
+    expect(await failed.service.startAppleSignIn('https://app.test/')).toEqual({ ok: false, error: 'No Apple here.' })
+    vi.mocked(failed.client.exchangeCode).mockRejectedValue(new Error('invalid flow state'))
+    expect(await failed.service.finishAppleSignIn('abc')).toEqual({ ok: false, error: 'Couldn’t sign in. Try again in a moment.' })
+    expect(failed.service.signedInAs()).toBeNull()
+  })
+
   it('reports wrong codes without turning sync on', async () => {
     const { service, client } = setup()
     vi.mocked(client.verifyCode).mockRejectedValueOnce(new SyncError('That code is wrong or has expired.'))
@@ -338,11 +400,61 @@ describe('SyncService', () => {
     expect(restarted.service.state()).toMatchObject({ needsSignIn: true, previousMethod: 'apple' })
   })
 
+  it('asks before notes already here join another account, and uploads nothing if told not to', async () => {
+    const { repo, server, service, client, confirmJoin } = setup()
+    repo.saveItems([newItem({ text: 'before sync' })])
+    confirmJoin.mockResolvedValueOnce(false)
+    // Cancelled: nothing to explain.
+    expect(await service.verifyCode('me@example.com', '1')).toEqual({ ok: false, error: '' })
+    expect(client.signOut).toHaveBeenCalledTimes(1)
+    expect(service.state()).toMatchObject({ email: null, status: 'off' })
+    expect(server.requests).toBe(0)
+
+    expect(await service.verifyCode('me@example.com', '1')).toEqual({ ok: true })
+    await vi.waitFor(() => expect(server.snapshot().map((i) => i.text)).toEqual(['before sync']))
+    expect(confirmJoin).toHaveBeenCalledTimes(2)
+
+    // The same account again doesn't ask; a different one does.
+    await service.signOut()
+    await service.verifyCode('me@example.com', '1')
+    expect(confirmJoin).toHaveBeenCalledTimes(2)
+    await service.signOut()
+    await service.verifyCode('other@example.com', '1')
+    expect(confirmJoin).toHaveBeenLastCalledWith(expect.objectContaining({ email: 'other@example.com' }))
+    expect(confirmJoin).toHaveBeenCalledTimes(3)
+  })
+
+  it('leaving old notes behind as it joins deletes nothing from the account', async () => {
+    const { repo, server, service, confirmJoin } = setup()
+    const [onAccount] = memoryRepo().saveItems([newItem({ text: 'on the account' })])
+    server.push([onAccount])
+    // A copy that would win if it were uploaded, and a line the account has never seen.
+    repo.applyRemote([onAccount])
+    repo.saveItems([{ ...onAccount, text: 'changed here since' }, newItem({ text: 'a try-out' })])
+    confirmJoin.mockImplementationOnce(async () => {
+      repo.forgetItems()
+      return true
+    })
+    await service.verifyCode('me@example.com', '1')
+    await vi.waitFor(() => expect(service.state()).toMatchObject({ status: 'idle', pending: 0 }))
+    expect(server.snapshot()).toEqual([onAccount])
+    expect(repo.allItems()).toEqual([onAccount])
+  })
+
+  it('forgets a session left by a sign-in that was never finished', async () => {
+    const { repo, service, connect } = setup()
+    repo.setMeta('sync_session:session', 'a session')
+    await service.start()
+    expect(repo.getMeta('sync_session:session')).toBeNull()
+    expect(connect).not.toHaveBeenCalled()
+  })
+
   it('stores the session encrypted', async () => {
     const repo = memoryRepo()
     let store: { set(key: string, value: string): void; get(key: string): string | null } | undefined
     const service = new SyncService(repo, {
       config,
+      here: 'on this Mac',
       cipher: { encrypt: (s) => `enc(${s})`, decrypt: (s) => s.slice(4, -1) },
       connect: async (_config, sessionStore) => {
         store = sessionStore

@@ -15,11 +15,12 @@ live elsewhere: [SYNC.md](SYNC.md) for sync, [MCP.md](MCP.md) for the assistant 
 | `core/` | The shared core: data model, SQLite schema, repository, clock, sync, MCP server, every editing operation. Imported as `@shared/*` by both apps and by relative path from the MCP function. |
 | `apps/desktop/` | The Mac app: Electron main process, preload bridge, React renderer, and the unit, integration and end-to-end tests for everything, `core/` included. |
 | `apps/mobile/` | The iPhone app: Expo / React Native, the same core in one JavaScript runtime. |
+| `apps/web/` | Cue in a browser, not launched: the Mac app's renderer, with a Web Worker as its main process. See [apps/web/README.md](../apps/web/README.md). |
 | `supabase/` | The sync server: Postgres migrations (`items`, `sync_push` and the limits on what a push may carry, `sync_pull`, realtime hints, terms, sign-up by emailed code), the `mcp` Edge Function, the sign-in email template. |
 | `site/` | usecue.today: static HTML, the OAuth consent page, and the `/mcp` proxy (`site/vercel.json`). |
 | `brand/` | Brand kit: tokens (`brand/tokens/tokens.json`, `tokens.css`, `contrast.md`), icon, store art, video. |
 | `docs/` | This page, [SYNC.md](SYNC.md), [MCP.md](MCP.md), [ACCEPTANCE.md](ACCEPTANCE.md). |
-| `.github/workflows/ci.yml` | CI: both apps' typecheck and the Mac app's unit tests. |
+| `.github/workflows/ci.yml` | CI: every app's typecheck, the Mac app's unit tests and the web app's browser tests. |
 
 The root `package.json` has no dependencies. Its scripts forward to `apps/desktop`
 (`pnpm test` is `pnpm -C apps/desktop test`). Each app installs on its own.
@@ -29,11 +30,10 @@ The root `package.json` has no dependencies. Its scripts forward to `apps/deskto
 ```
 ┌──────────────────────── Electron main process (src/main) ─────────────┐
 │  index.ts       window, lifecycle, every IPC handler, dialogs,        │
-│                 context menu, saveItems (save + sync trigger)         │
+│                 context menu                                          │
 │  guard.ts       first import: network errors never freeze the app     │
 │  db.ts          openDatabase: node:sqlite + PRAGMAS + migrate          │
 │  menu.ts        native menu generated from core/commands.ts           │
-│  sync/service.ts      SyncService: account, lifecycle, Keychain        │
 │  sync/browserReturn.ts loopback server for Sign in with Apple (PKCE)  │
 │  links.ts       LinkPreviews: link previews, cached in links.sqlite   │
 │  updates.ts     UpdateService: self-update from GitHub releases       │
@@ -42,7 +42,8 @@ The root `package.json` has no dependencies. Its scripts forward to `apps/deskto
                │ narrow, typed IPC (src/preload/index.ts → window.cue,
                │ the CueBridge in core/types.ts)
 ┌──────────────┴──────────── Renderer, React (src/renderer/src) ─────────┐
-│  main.tsx            boot: controller.init, render, focus, ready       │
+│  boot.tsx            boot: controller.init, render, focus, ready       │
+│  main.tsx            runs boot (the web app does once you're signed in)│
 │  App.tsx             the week, day or notes column and the overlays    │
 │  data/backend.ts     window.cue, or an in-memory stand-in in a browser │
 │  store/items.ts      the ItemStore instance (core/itemStore.ts)        │
@@ -155,7 +156,7 @@ lifecycle on the phone ([apps/mobile/README.md](../apps/mobile/README.md)).
    `new Repository(db)`. It builds `SyncService`, `LinkPreviews` and `UpdateService`,
    none of which touch the network yet. Then `registerIpc()`, `buildMenu(...)` and
    `createWindow()`.
-2. `src/renderer/src/main.tsx` `boot()`: `controller.init()` reads settings
+2. `src/renderer/src/boot.tsx` `boot()`: `controller.init()` reads settings
    (`settings:get`) and runs `itemStore.ensureLoaded` for the visible days and yesterday.
    `ensureLoaded` calls `backend.loadDates`, which goes `items:load` → `repo.loadDates`.
    Then `loadNotes()` (`notes/model.ts`) loads scratch and every starred note the same way.
@@ -175,7 +176,7 @@ lifecycle on the phone ([apps/mobile/README.md](../apps/mobile/README.md)).
 
 Off until someone signs in. The full protocol is in [SYNC.md](SYNC.md).
 
-1. **Out.** `sync.localChange({ soon })` (`main/sync/service.ts`) forwards to
+1. **Out.** `sync.save(items)` (`core/sync/service.ts`) stores them, then forwards to
    `SyncEngine.localChange` (`core/sync/engine.ts`). That pushes at once for structural
    edits, or after the typing pause. `run()` → `pushAll()` reads
    `repo.pendingChanges(500)`, calls `transport.push` (`SupabaseSync.push` → the
@@ -238,9 +239,9 @@ Deno. Its tests are the Mac's unit tests.
 | Add an item field | `Item` in `core/types.ts`. In `core/repository.ts`: `validateItem`, `COLUMNS`, `ItemRow`, `toItem`, `write`, `sameContent` and `isTextOnlyChange`. Also `Tx.create` / `Tx.netChanges` (`core/editor/tx.ts`) and `GROUPS` in `undo.ts`. | Also needs a SQLite migration (next row) and a server migration. The server side is the `items` table, `sync_push` and `sync_pull` in a new `supabase/migrations/<timestamp>_*.sql`, plus the column lists in `SupabaseSync.pullDates` (`core/sync/supabase.ts`) and `COLUMNS` in `core/mcp/notes.ts`. Then `core/portability.ts` / `core/markdown.ts` if export should carry it. |
 | Change the SQLite schema | Append a new entry to `MIGRATIONS` in `core/sqlite.ts`. Never edit an old one. | Both apps run `migrate` at open. A database newer than the app refuses to open. Tests: `repository.test.ts`. |
 | Add a bridge (IPC) method | Its type in `CueBridge` (`core/types.ts`), the `ipcRenderer` call in `apps/desktop/src/preload/index.ts`, `ipcMain.handle(...)` in `registerIpc` (`apps/desktop/src/main/index.ts`), and the stand-in in `MemoryBackend` (`renderer/src/data/backend.ts`). | Keep it narrow and typed. Coerce arguments in main (`String(url)`). Main-to-renderer events use `broadcast(channel, …)` and a `subscribe` in the preload. |
-| Change sync or merge behaviour | `core/sync/engine.ts` (when and what to push or pull), `core/repository.ts` (`applyRemote`, `pendingChanges`, `acknowledge`), `core/sync/supabase.ts` (transport, auth, realtime), and `supabase/migrations/` (server functions). Account lifecycle is in `apps/desktop/src/main/sync/service.ts` and `apps/mobile/src/core/sync.ts`. | Read [SYNC.md](SYNC.md) first. `sync_push` refuses a whole push of more than 1,000 records, or with a version more than a day ahead of the server's clock (`*_sync_push_limits.sql`), so keep `batchSize` (500) under 1,000. Tests: `sync.test.ts` (against `MemorySyncServer`), `syncService.test.ts`, `supabaseErrors.test.ts`, `supabaseFetch.test.ts`, and `tests/integration/supabase.test.ts` / `pnpm test:sync` against a local Supabase. |
+| Change sync or merge behaviour | `core/sync/engine.ts` (when and what to push or pull), `core/repository.ts` (`applyRemote`, `pendingChanges`, `acknowledge`), `core/sync/supabase.ts` (transport, auth, realtime), and `supabase/migrations/` (server functions). Account lifecycle is in `core/sync/service.ts` (Mac and web) and `apps/mobile/src/core/sync.ts`. | Read [SYNC.md](SYNC.md) first. `sync_push` refuses a whole push of more than 1,000 records, or with a version more than a day ahead of the server's clock (`*_sync_push_limits.sql`), so keep `batchSize` (500) under 1,000. Tests: `sync.test.ts` (against `MemorySyncServer`), `syncService.test.ts`, `supabaseErrors.test.ts`, `supabaseFetch.test.ts`, and `tests/integration/supabase.test.ts` / `pnpm test:sync` against a local Supabase. |
 | Add a setting | `Settings` and `DEFAULT_SETTINGS` in `core/types.ts`, and the per-field check in `Repository.getSettings`. The Mac control is in `SettingsSheet` (`ui/Sheets.tsx`, through `controller.updateSettings`), the iPhone one in `apps/mobile/src/app/settings/` (through `updateSettings` in `src/core/app.ts`). | Settings live in the `meta` table and aren't synced. |
-| Change styling or colours | `apps/desktop/src/renderer/src/styles/app.css` (Mac) and `apps/mobile/src/ui/theme.ts` (iPhone). | Colours are copies of `brand/tokens/tokens.json`. Change the tokens first; `tests/unit/tokens.test.ts` fails if the copies drift. Recheck contrast in `brand/tokens/contrast.md`. |
+| Change styling or colours | `apps/desktop/src/renderer/src/styles/app.css` (Mac) and `apps/mobile/src/ui/theme.ts` (iPhone). | The dark colours are in `app.css` twice, for a dark system and for Dark chosen in the web app. Colours are copies of `brand/tokens/tokens.json`. Change the tokens first; `tests/unit/tokens.test.ts` fails if the copies drift. Recheck contrast in `brand/tokens/contrast.md`. |
 | Change the MCP tools | `TOOLS` and `INSTRUCTIONS` in `core/mcp/server.ts`, and reads in `core/mcp/notes.ts`. If a new core module is imported, map it in `supabase/functions/mcp/deno.json` (and `share/deno.json` if the share function imports it too). | Writes must go through `ops` and `commit` so they land like a typed edit. Tests: `tests/unit/mcp.test.ts`, plus `tests/integration/mcp.test.ts` against a local Supabase. Update the tools table in [MCP.md](MCP.md). |
 | Add a unit test | `apps/desktop/tests/unit/<area>.test.ts` (Vitest, plain Node; `helpers.ts` has fixtures). | These cover `core/` for both apps. Run with `pnpm test`. |
 | Add an end-to-end test | `apps/desktop/tests/e2e/<area>.spec.ts`, using `launch()` from `tests/e2e/app.ts` (a throwaway data directory per run). iPhone flows go in `apps/mobile/e2e/*.yaml` (Maestro). | Run with `pnpm test:e2e` (builds `--mode test`, then Playwright), and `pnpm test:sync` for the sync spec. |

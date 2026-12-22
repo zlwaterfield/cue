@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { SyncError } from '@shared/sync/engine'
+import { SignInCancelled, type BrowserReturn } from '@shared/sync/service'
 import { SIGN_IN_FAILED } from '@shared/sync/status'
 
 /**
@@ -9,22 +10,6 @@ import { SIGN_IN_FAILED } from '@shared/sync/status'
  * path, once: it closes when the answer arrives, the wait is cancelled, or it times out.
  * The code is useless without the verifier only this Mac holds (PKCE).
  */
-
-export interface BrowserReturn {
-  /** Where the browser should come back to. */
-  url: string
-  /** The one-time code. Rejects with `SignInCancelled`, a timeout, or the server's refusal. */
-  code: Promise<string>
-  cancel(): void
-}
-
-/** Someone cancelled: no message to show. */
-export class SignInCancelled extends Error {
-  constructor() {
-    super('Sign-in was cancelled.')
-    this.name = 'SignInCancelled'
-  }
-}
 
 const PATH = '/auth/callback'
 /** Long enough to type an Apple Account password and a two-factor code. */

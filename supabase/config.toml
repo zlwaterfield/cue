@@ -58,7 +58,7 @@ refresh_token_reuse_interval = 10
 enable_signup = true
 # Sign in with Apple on the Mac comes back from the browser to a one-shot server on a
 # loopback port (apps/desktop/src/main/sync/browserReturn.ts).
-additional_redirect_urls = ["http://127.0.0.1:*/auth/callback"]
+additional_redirect_urls = ["http://127.0.0.1:*/auth/callback", "http://localhost:5173/", "http://localhost:4180/"]
 
 [auth.email]
 enable_signup = true

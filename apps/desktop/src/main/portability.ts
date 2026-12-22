@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync
 import { dirname, join } from 'node:path'
 import { backup, type DatabaseSync } from 'node:sqlite'
 import { todayISO } from '@shared/dates'
-import { BACKUP_FORMAT, BACKUP_FORMAT_VERSION, markdownFiles, backupJSON as serializeBackup } from '@shared/portability'
+import { markdownFiles, backupJSON as serializeBackup, parseBackup } from '@shared/portability'
 import type { Item } from '@shared/types'
 import type { Repository } from '@shared/repository'
 
@@ -29,21 +29,9 @@ export function backupJSON(repo: Repository): string {
 }
 
 export function importJSON(repo: Repository, json: string): { applied: Item[]; skipped: number } {
-  let parsed: { format?: string; formatVersion?: number; items?: unknown }
-  try {
-    parsed = JSON.parse(json)
-  } catch {
-    throw new Error('That file is not valid JSON.')
-  }
-  if (parsed.format !== BACKUP_FORMAT || !Array.isArray(parsed.items)) {
-    throw new Error('That file is not a Cue backup.')
-  }
-  if ((parsed.formatVersion ?? 0) > BACKUP_FORMAT_VERSION) {
-    throw new Error('That backup was made by a newer version of Cue.')
-  }
   // Same merge path as sync: newer versions win, so importing is idempotent and safe.
   // Imported records are uploaded like local edits if sync is on.
-  return repo.applyRemote(parsed.items, { upload: true })
+  return repo.applyRemote(parseBackup(json), { upload: true })
 }
 
 /**

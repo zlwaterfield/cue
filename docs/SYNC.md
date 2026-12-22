@@ -103,7 +103,7 @@ the same path an import uses, with one rule: **an edit in progress always wins.*
 - Undo reverses only what your action changed, so it never takes back another device's
   newer edit (see [ARCHITECTURE.md](ARCHITECTURE.md#undo)).
 
-### The service (`apps/desktop/src/main/sync/service.ts`)
+### The service (`core/sync/service.ts`)
 
 - **Off by default.** Until someone signs in, it does nothing. `@supabase/supabase-js` is
   a separate chunk loaded only on sign-in, or at launch if this Mac was signed in. Startup is
@@ -252,13 +252,15 @@ functions are in [`supabase/migrations`](../supabase/migrations).
    Then in Supabase, **Auth → Providers → Apple**: enable it, set **Client IDs** to the
    Services ID first, then the bundle ID (`app.cue.signin,app.cue`), and paste the secret.
    Under **Auth → URL Configuration → Redirect URLs**, add
-   `http://127.0.0.1:*/auth/callback`, where the Mac's browser comes back. If people may
+   `http://127.0.0.1:*/auth/callback`, where the Mac's browser comes back, and the web app's
+   address with its slash, such as `https://app.usecue.today/`. If people may
    choose "Hide My Email", register your SMTP sending address under Sign in with Apple for
    Email Communication, or emailed codes to a relay address never arrive. Without the
    Apple provider, the iPhone and Mac say "This sync server doesn’t offer Sign in with
    Apple. Use your email instead."
 5. Build Cue with the project URL and publishable (or anon) key. Put them in
-   `.env.production.local`, in `apps/desktop/` for the Mac and `apps/mobile/` for the iPhone:
+   `.env.production.local`, in `apps/desktop/` for the Mac, `apps/mobile/` for the iPhone and
+   `apps/web/` for the web (which also names the server in `vercel.json`):
 
    ```sh
    CUE_SUPABASE_URL=https://<project>.supabase.co
@@ -315,6 +317,47 @@ npx supabase stop
   waiting for the browser and cancelling there or in Cue, and signing in again (or not)
   after the server ends the session. The local stack can't finish a Mac Apple sign-in
   (Apple only returns to HTTPS), so a full one needs a hosted project.
+
+## Web
+
+The web app ([apps/web/](../apps/web)) runs the Mac's service, engine and transport in its
+Web Worker, beside the database. What differs:
+
+- **It needs an account.** Cue opens on a sign-in page (`src/signIn.tsx`), because a browser
+  may clear a site's storage on its own, and notes that were only there would be gone. The
+  editor starts once someone is signed in, and isn't on the page before that. After that it
+  opens straight from the browser's copy, without waiting for the sync server. A build without a
+  sync server has no sign-in page and keeps notes in the browser only.
+- **Sign in with Apple leaves the page.** Apple's page takes this one's place and comes back
+  to the same address with a one-time code (`startAppleSignIn`, `finishAppleSignIn`). The
+  PKCE verifier waits in the browser's private storage meanwhile, so a code made for someone
+  else's sign-in is refused. The code is taken out of the address before it's used.
+- **It asks before joining.** Lines already in the browser may be a try-out, or someone
+  else's, so signing in to an account they haven't synced with asks whether to add or delete
+  them (`confirmJoin`). Cancel signs out again. Deleting takes them off this browser only
+  (`Repository.forgetItems`): it records no deletions, so nothing goes from the account.
+- **The session isn't encrypted.** A page has no Keychain. It's in the browser's private
+  storage for the site (OPFS), next to the notes, and only the worker reads it. The page's
+  own policy lets it connect to nothing but its own origin, and the worker's (`vercel.json`)
+  adds only the sync server.
+- **Signing out takes the notes along.** The browser may be someone else's, so **Sign Out**
+  and **Delete Account…** remove the notes from it (`signOut({ removeNotes: true })`) and
+  rewrite the database file, so no deleted text stays in it. If something hasn't reached the
+  server, or the account was deleted on another device and this is the last copy, it asks
+  first. Signing in again downloads everything.
+- **If the server ends the session** while Cue is open, nothing interrupts: the title bar
+  says "Sign in to sync", as on the Mac. The next visit opens on the sign-in page, says why,
+  and has the email filled in. For an account deleted elsewhere it offers a download of the
+  notes still in the browser.
+- **The sync client comes with the page,** not in a chunk loaded when it's first needed: a page
+  can outlive a deployment, and the chunk would be gone. It costs about 30 ms at start-up.
+- **Leaving.** Hiding or closing the tab sends what's waiting at once. The browser may stop
+  the worker before it's gone, and then it goes the next time Cue opens there.
+- **Coming back.** It catches up when the tab is shown or gets focus, and when the browser
+  says it's back online.
+
+`pnpm test:sync` in `apps/web` runs all of this against a local Supabase, two browsers at a
+time.
 
 ## Mobile
 

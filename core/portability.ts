@@ -6,8 +6,8 @@ import type { Item } from './types'
 /**
  * What export is, without a filesystem: the Markdown tree, and the backup's JSON. The Mac
  * writes these to a folder and a file (`main/portability`); the iPhone puts the same tree
- * in a zip and hands both to the share sheet (`mobile/core/export`). Users are never
- * locked in, on either one.
+ * in a zip and hands both to the share sheet (`mobile/core/export`), and the web app
+ * downloads them (`apps/web/src/bridge.ts`). Users are never locked in, on any of them.
  */
 
 export const BACKUP_FORMAT = 'cue.backup'
@@ -94,4 +94,21 @@ export function backupJSON(deviceId: string, items: Item[]): string {
     null,
     2
   )
+}
+
+/** The items in a backup file, to merge with `repo.applyRemote(…, { upload: true })`. Throws what to tell the user. */
+export function parseBackup(json: string): unknown[] {
+  let parsed: { format?: string; formatVersion?: number; items?: unknown } | null
+  try {
+    parsed = JSON.parse(json)
+  } catch {
+    throw new Error('That file is not valid JSON.')
+  }
+  if (parsed?.format !== BACKUP_FORMAT || !Array.isArray(parsed.items)) {
+    throw new Error('That file is not a Cue backup.')
+  }
+  if ((parsed.formatVersion ?? 0) > BACKUP_FORMAT_VERSION) {
+    throw new Error('That backup was made by a newer version of Cue.')
+  }
+  return parsed.items
 }

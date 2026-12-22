@@ -65,11 +65,14 @@ export const PRAGMAS = `
   PRAGMA busy_timeout = 5000;
 `
 
+/** A newer Cue has upgraded this database, so this one can't read it. */
+export class NewerDatabaseError extends Error {}
+
 export function migrate(db: SqlDatabase): void {
   const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
   let version = row.user_version
   if (version > MIGRATIONS.length) {
-    throw new Error(
+    throw new NewerDatabaseError(
       `This database was created by a newer version of Cue (schema v${version}). Please update Cue.`
     )
   }

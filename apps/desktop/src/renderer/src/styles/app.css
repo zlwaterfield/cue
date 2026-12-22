@@ -33,8 +33,9 @@
   color-scheme: light;
 }
 
+/* The web app sets `data-theme` for an explicit choice. On the Mac, Electron changes the preference itself. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #18181a;
     --bg-elevated: #232326;
     --bg-hover: rgba(255, 255, 255, 0.06);
@@ -56,6 +57,29 @@
     --toast-text: #f2f2f4;
     color-scheme: dark;
   }
+}
+
+:root[data-theme='dark'] {
+  --bg: #18181a;
+  --bg-elevated: #232326;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-subtle: #2c2c30;
+  --bg-selected: #3a3a3f;
+  --text: #ececef;
+  --text-2: #9d9da4;
+  --text-3: #76767d;
+  --line: rgba(255, 255, 255, 0.075);
+  --line-strong: rgba(255, 255, 255, 0.26);
+  --accent: #e6e6ea;
+  --on-accent: #18181a;
+  --accent-soft: rgba(230, 230, 234, 0.14);
+  --selection: rgba(230, 230, 234, 0.08);
+  --text-selection: rgba(230, 230, 234, 0.22);
+  --scrim: rgba(0, 0, 0, 0.38);
+  --shadow-pop: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 24px 60px -12px rgba(0, 0, 0, 0.7), 0 4px 14px -6px rgba(0, 0, 0, 0.5);
+  --toast-bg: #333338;
+  --toast-text: #f2f2f4;
+  color-scheme: dark;
 }
 
 * {
@@ -144,6 +168,11 @@ button:focus-visible {
   position: relative;
   z-index: 5;
   background: var(--bg);
+}
+
+/* A browser tab has no window buttons to leave room for. */
+.titlebar.is-web {
+  padding-left: 14px;
 }
 
 .titlebar.is-scrolled {
@@ -1584,14 +1613,23 @@ kbd.is-text {
 }
 
 @media (prefers-color-scheme: dark) {
-  .button.is-apple {
+  :root:not([data-theme='light']) .button.is-apple {
     color: #000;
     background: #fff;
   }
 
-  .button.is-apple:hover {
+  :root:not([data-theme='light']) .button.is-apple:hover {
     background: #e5e5ea;
   }
+}
+
+:root[data-theme='dark'] .button.is-apple {
+  color: #000;
+  background: #fff;
+}
+
+:root[data-theme='dark'] .button.is-apple:hover {
+  background: #e5e5ea;
 }
 
 .setting-split {
@@ -1726,6 +1764,13 @@ kbd.is-text {
 /* Only syncs that run past 1.2 s get here (Chrome.tsx holds quick ones back). */
 .sync-status.is-delayed {
   animation: sync-status-in 200ms ease both;
+}
+
+/* Narrower than the Mac's window goes: a phone's browser. The page says which day it is. */
+@media (max-width: 479px) {
+  .view-title {
+    display: none;
+  }
 }
 
 /* Narrow windows keep just the dot; the label is in the tooltip and aria-label. */

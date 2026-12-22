@@ -30,6 +30,11 @@ describe('request timeouts', () => {
     vi.useRealTimers()
   })
 
+  it('hands back a redirect a page can’t look into as it is', async () => {
+    const redirect = { type: 'opaqueredirect', status: 0, body: null, headers: new Headers() } as Response
+    expect(await withTimeout(async () => redirect)('http://sync.test/auth/v1/authorize')).toBe(redirect)
+  })
+
   it('gives up on a sync request after 20 s, and cancels it', async () => {
     vi.useFakeTimers()
     let signal: AbortSignal | undefined

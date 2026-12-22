@@ -1,0 +1,4 @@
+# The web app installs on its own, like the other two. An empty `packages` keeps a
+# pnpm-workspace.yaml further up from adopting it, and the flat node_modules is theirs too.
+packages: []
+nodeLinker: hoisted

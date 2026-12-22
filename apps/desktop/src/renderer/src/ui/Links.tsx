@@ -11,6 +11,7 @@ import { useLinkPreview } from '../store/links'
 import { ui, useStore } from '../store/ui'
 import { icons } from './icons'
 import { Highlight } from './Palette'
+import { Keys } from './Sheets'
 
 /**
  * ⌘L. Every link written on any day, newest first, under this week, last week and then
@@ -178,14 +179,9 @@ function Links() {
         </div>
         {links.length > 0 && (
           <div className="links-foot">
-            <span className="keys">
-              <kbd>↩</kbd>
-            </span>
+            <Keys shortcut="Enter" />
             Open
-            <span className="keys">
-              <kbd>⌥</kbd>
-              <kbd>↩</kbd>
-            </span>
+            <Keys shortcut="Alt+Enter" />
             Show on its day
             <span className="links-count">
               {total.toLocaleString()} {total === 1 ? 'link' : 'links'}
