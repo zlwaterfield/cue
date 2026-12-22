@@ -357,7 +357,7 @@ function Settings({ opensOn }: { opensOn: SettingsCategory }) {
                 <div className="setting">
                   <div>
                     <div className="setting-label">Export</div>
-                    <div className="setting-help">Everything is stored {here} and saved as you type.</div>
+                    <div className="setting-help">{isDesktop ? `Everything is stored ${here} and saved as you type.` : 'Download everything you’ve written, to keep a copy of your own.'}</div>
                   </div>
                   <div className="setting-actions">
                     <button className="button" onClick={run('export.markdown')}>

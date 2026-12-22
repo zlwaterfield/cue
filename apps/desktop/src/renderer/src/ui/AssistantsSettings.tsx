@@ -42,7 +42,7 @@ export function AssistantsSettings({ goToSync }: { goToSync: () => void }) {
             </div>
           ) : (
             <div>
-              <div className="setting-label">Turn on sync first</div>
+              <div className="setting-label">{isDesktop ? 'Turn on sync first' : 'Sign in first'}</div>
               <div className="setting-help">
                 An assistant connects to your Cue account, not to {isDesktop ? 'this Mac' : 'this browser'}, so it only works once sync is on and you’re signed in.
                 Then add this URL as a custom connector in Claude, ChatGPT or another assistant.

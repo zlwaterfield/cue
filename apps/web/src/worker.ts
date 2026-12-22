@@ -4,7 +4,7 @@ import { Repository, sameContent } from '@shared/repository'
 import { NewerDatabaseError, type SqlDatabase } from '@shared/sqlite'
 import { SyncService } from '@shared/sync/service'
 import { SupabaseSync, type Account } from '@shared/sync/supabase'
-import type { Item } from '@shared/types'
+import type { Item, SyncResult } from '@shared/types'
 import { zip } from '@shared/zip'
 import { openDatabase } from './db'
 import type { JoinAnswer, Message, Request, WorkerApi } from './protocol'
@@ -23,6 +23,9 @@ type Handlers = {
 }
 
 const send = (message: Message): void => self.postMessage(message)
+
+/** Set in the database's `meta` while Cue is used here without an account. */
+const WITHOUT_ACCOUNT = 'without_account'
 
 function serve(db: SqlDatabase): Handlers {
   const repo = new Repository(db)
@@ -55,6 +58,12 @@ function serve(db: SqlDatabase): Handlers {
 
   /** Rewrite the file, so the account's session isn't left readable in it (see `forgetItems`). */
   const scrub = (): void => db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);')
+
+  /** From here on this browser has an account, so signing out goes back to the sign-in page. */
+  const signedIn = async (result: SyncResult | Promise<SyncResult>): Promise<SyncResult> => {
+    if ((await result).ok) repo.deleteMeta(WITHOUT_ACCOUNT)
+    return result
+  }
 
   return {
     loadDates: (dates) => repo.loadDates(dates),
@@ -93,9 +102,15 @@ function serve(db: SqlDatabase): Handlers {
 
     account: () => {
       const signedIn = !!sync.signedInAs()
+      const withoutAccount = !signedIn && repo.getMeta(WITHOUT_ACCOUNT) !== null
       const state = sync.state()
       // Counting reads every line, so only for the sign-in page: opening Cue shouldn't wait for it.
-      return { signedIn, sync: state, lines: state.available && !signedIn ? countLines() : 0 }
+      return { signedIn, withoutAccount, sync: state, lines: state.available && !signedIn && !withoutAccount ? countLines() : 0 }
+    },
+    useWithoutAccount: async () => {
+      // After an account was deleted elsewhere: its notes are this browser's own from now on.
+      if (sync.state().needsSignIn) await sync.signOut()
+      repo.setMeta(WITHOUT_ACCOUNT, '1')
     },
     unsent: () => repo.pendingCount(),
     syncState: () => sync.state(),
@@ -103,9 +118,9 @@ function serve(db: SqlDatabase): Handlers {
     resumeSync: () => sync.resume(),
     pushNow: () => (sync.hasUnsentChanges() ? sync.flush(PUSH_WAIT) : undefined),
     sendCode: (email) => sync.sendCode(email),
-    verifyCode: (email, code) => sync.verifyCode(email, code),
+    verifyCode: (email, code) => signedIn(sync.verifyCode(email, code)),
     startAppleSignIn: (redirectTo) => sync.startAppleSignIn(redirectTo),
-    finishAppleSignIn: (code) => sync.finishAppleSignIn(code),
+    finishAppleSignIn: (code) => signedIn(sync.finishAppleSignIn(code)),
     syncNow: () => sync.syncNow(),
     signOut: async () => {
       await sync.signOut({ removeNotes: true })

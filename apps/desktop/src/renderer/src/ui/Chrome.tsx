@@ -112,6 +112,24 @@ function SyncIndicator() {
   )
 }
 
+/**
+ * On the web without an account, the notes are only in a browser that may delete them. That's
+ * said for as long as it's so, with the way out. An account whose session ended has its own
+ * notice in the title bar, and builds without a sync server have no account to offer.
+ */
+export function NoAccountNotice() {
+  const isShown = useStore(syncState, (s) => !isDesktop && s.available && !s.email && !s.needsSignIn)
+  if (!isShown) return null
+  return (
+    <div className="no-account" role="note">
+      <strong>Your notes might not be saved.</strong> They’re only in this browser, which can delete them.{' '}
+      <button onMouseDown={(e) => e.preventDefault()} onClick={() => controller.openOverlay({ kind: 'settings', category: 'Sync' })}>
+        Sign In to Keep Them…
+      </button>
+    </div>
+  )
+}
+
 export function ToastView() {
   const toast = useStore(ui, (s) => s.toast)
   if (!toast) return null

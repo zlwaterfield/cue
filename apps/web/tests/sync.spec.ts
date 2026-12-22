@@ -50,6 +50,18 @@ async function device(browser: Browser, email?: string): Promise<{ page: Page; c
   return { page, context }
 }
 
+const withoutAccount = (page: Page) => page.getByRole('button', { name: 'Use Without an Account' })
+const notice = (page: Page) => page.getByRole('note').filter({ hasText: 'Your notes might not be saved.' })
+
+/** Another browser, past the warning and into the editor without an account. */
+async function accountless(browser: Browser): Promise<{ page: Page; context: BrowserContext }> {
+  const { page, context } = await device(browser)
+  await withoutAccount(page).click()
+  await withoutAccount(page).click()
+  await ready(page)
+  return { page, context }
+}
+
 /** A line in this browser from before it had an account. */
 const leaveLine = (page: Page, text: string) =>
   page.evaluate(async (text) => {
@@ -94,6 +106,95 @@ test('asks for an account before anything else, and contacts nothing until then'
   await signInPage(page).click()
   await expect(page.getByLabel('Sign-in code')).toBeVisible()
   expect(requests.some((url) => url.startsWith(syncServer!.url))).toBe(true)
+})
+
+test('without an account it warns first, keeps saying so, and contacts nothing', async ({ browser }) => {
+  const { page, context } = await device(browser)
+  const requests: string[] = []
+  context.on('request', (request) => requests.push(request.url()))
+  await withoutAccount(page).click()
+  await expect(page.getByRole('heading', { name: 'Your notes might not be saved' })).toBeVisible()
+  await expect(page.getByRole('listitem')).toHaveCount(3)
+  await expect(page.locator('.app')).toHaveCount(0)
+  // Enter takes the safe way out, and nothing has been chosen yet.
+  await page.keyboard.press('Enter')
+  await expect(signInPage(page)).toBeVisible()
+  await withoutAccount(page).click()
+  await page.reload()
+  await expect(signInPage(page)).toBeVisible()
+
+  await withoutAccount(page).click()
+  await withoutAccount(page).click()
+  await ready(page)
+  await expect(notice(page)).toBeVisible()
+  await page.keyboard.type('line one')
+  await saved(page).toBe(1)
+
+  // The next visit goes straight in, and still says so.
+  await page.reload()
+  await ready(page)
+  expect(await today(page)).toEqual(['line one'])
+  await expect(notice(page)).toBeVisible()
+  expect(requests.filter((url) => !url.startsWith('http://localhost:4180/'))).toEqual([])
+  await context.close()
+})
+
+test('a browser that can’t be asked to keep the notes still opens without an account', async ({ browser }) => {
+  const context = await browser.newContext()
+  await context.addInitScript(() => Reflect.deleteProperty(StorageManager.prototype, 'persist'))
+  const page = await context.newPage()
+  await page.goto('/')
+  await withoutAccount(page).click()
+  await withoutAccount(page).click()
+  await ready(page)
+  // The next visit asks again, and mustn't stop there either.
+  await page.reload()
+  await ready(page)
+  await context.close()
+})
+
+test('signing in later keeps what was written, and signing out asks for an account again', async ({ browser }) => {
+  const email = testEmail('later')
+  const other = await device(browser, email)
+  await other.page.keyboard.type('line on the account')
+  await synced(other.page)
+
+  const { page, context } = await accountless(browser)
+  await page.keyboard.type('line written before')
+  await saved(page).toBe(1)
+  await notice(page).getByRole('button').click()
+  await expect(page.getByText('You’re not signed in')).toBeVisible()
+  await page.getByRole('button', { name: 'Sign In…' }).click()
+  const sendCode = async (): Promise<void> => {
+    await page.getByLabel('Email').fill(email)
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Send Code' }).click({ timeout: 500 })
+      await expect(page.getByLabel('Sign-in code')).toBeVisible({ timeout: 1000 })
+    }).toPass()
+    await page.getByLabel('Sign-in code').fill(await signInCode(email))
+    await page.getByRole('button', { name: 'Sign In', exact: true }).click()
+  }
+
+  // Cancelling leaves everything as it was.
+  await sendCode()
+  await page.getByRole('dialog', { name: 'Add this browser’s notes to your account?' }).getByRole('button', { name: 'Cancel' }).click()
+  await expect(notice(page)).toBeVisible()
+  expect(await state(page)).toMatchObject({ email: null })
+  await page.getByRole('button', { name: 'Sign In…' }).click()
+  await sendCode()
+  await page.getByRole('button', { name: 'Add Notes' }).click()
+  await synced(page)
+  await expect(notice(page)).toHaveCount(0)
+  const both = ['line on the account', 'line written before']
+  await expect.poll(() => today(page).then((l) => l.sort())).toEqual(both)
+  await expect.poll(() => today(other.page).then((l) => l.sort())).toEqual(both)
+
+  await page.getByRole('button', { name: 'Sign Out' }).click()
+  await expect(signInPage(page)).toBeVisible()
+  await page.reload()
+  await expect(signInPage(page)).toBeVisible()
+  expect(await stored(page)).not.toContain('line')
+  for (const c of [other.context, context]) await c.close()
 })
 
 test('two browsers on one account show each other’s edits', async ({ browser }) => {
@@ -307,6 +408,8 @@ test('a session the server ended leaves the page open, and asks on the next visi
   await page.reload()
   await expect(page.getByText('Your sync session ended. Sign in again to keep syncing.')).toBeVisible()
   await expect(page.getByLabel('Email')).toHaveValue(email)
+  // These notes are the account's, so getting to them takes signing in to it.
+  await expect(withoutAccount(page)).toHaveCount(0)
   await signIn(page, email)
   expect(await today(page)).toEqual(['line one', 'line two'])
   await context.close()
@@ -330,6 +433,14 @@ test('an account deleted elsewhere leaves a copy to download', async ({ browser 
   await page.reload()
   await expect(page.getByText('Your account was deleted on another device.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'download a copy' })).toBeVisible()
+
+  // Or carry on here with them.
+  await withoutAccount(page).click()
+  await withoutAccount(page).click()
+  await ready(page)
+  expect(await today(page)).toEqual(['line one'])
+  await expect(notice(page)).toBeVisible()
+  expect(await state(page)).toMatchObject({ email: null, needsSignIn: false })
   await context.close()
 })
 
@@ -424,6 +535,45 @@ test.describe('Sign in with Apple', () => {
     await expect(page.getByRole('alert')).toHaveText('Couldn’t sign in. Try again in a moment.')
     await expect(page.getByLabel('Email')).toBeVisible()
     expect(new URL(page.url()).search).toBe('')
+    await context.close()
+  })
+
+  test('from Settings, cancelling goes back to the editor and a failure explains', async ({ browser }) => {
+    const { page, context } = await accountless(browser)
+    await page.keyboard.type('line one')
+    await saved(page).toBe(1)
+    const start = async (): Promise<void> => {
+      await notice(page).getByRole('button').click()
+      await page.getByRole('button', { name: 'Sign In…' }).click()
+      await button(page).click()
+    }
+    await apple(context, 'error=access_denied&error_code=user_cancelled_authorize')
+    await start()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await ready(page)
+    expect(await today(page)).toEqual(['line one'])
+    expect(new URL(page.url()).search).toBe('')
+
+    await context.unroute('**/auth/v1/authorize**')
+    await apple(context, 'code=made-up')
+    await start()
+    await expect(page.getByRole('alert')).toHaveText('Couldn’t sign in. Try again in a moment.')
+    // They've had the warning, so this goes straight back.
+    await withoutAccount(page).click()
+    await ready(page)
+    expect(await today(page)).toEqual(['line one'])
+
+    // And when it works, the notes come along.
+    const { session } = await elsewhere(testEmail('apple-later'))
+    await context.unroute('**/auth/v1/authorize**')
+    await apple(context, 'code=one-time')
+    await context.route('**/auth/v1/token?grant_type=pkce', (route) => route.fulfill({ json: session, headers: { 'access-control-allow-origin': '*' } }))
+    await start()
+    await page.getByRole('button', { name: 'Add Notes' }).click()
+    await ready(page)
+    await synced(page)
+    expect(await today(page)).toEqual(['line one'])
+    await expect(notice(page)).toHaveCount(0)
     await context.close()
   })
 

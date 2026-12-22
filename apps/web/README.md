@@ -1,9 +1,10 @@
 # Cue in a browser
 
-The Mac app's editor, storage and sync in a browser. It isn't launched yet: see
-[going live](#going-live). It opens on a sign-in page, then works from the browser's own copy of
-your notes, and syncs. Without a sync server, a build has no sign-in and keeps
-notes in the browser only, which is how most of the tests run.
+The Mac app's editor, storage and sync in a browser, at
+[app.usecue.today](https://app.usecue.today/). It opens on a sign-in page, then works from the
+browser's own copy of your notes, and syncs. It can be used without an account, after a warning
+that the browser may delete the notes. Without a sync server, a build has no sign-in page or
+warning, which is how most of the tests run.
 
 ```sh
 pnpm install
@@ -24,7 +25,7 @@ itself, imported from `apps/desktop/src/renderer`, and the repository is `core/`
 
 | File | What it is |
 | --- | --- |
-| `src/main.ts` | Installs the bridge, waits for a sign-in, then runs the Mac renderer's `boot`. |
+| `src/main.ts` | Installs the bridge, waits for the sign-in page, then runs the Mac renderer's `boot`. |
 | `src/install.ts` | Sets `window.cue`, and says so when storage is busy, missing or newer than the page. |
 | `src/signIn.tsx`, `src/signIn.css` | The sign-in page, and coming back from Apple's. |
 | `src/bridge.ts` | `CueBridge` in a page: storage and sync go to the worker, the rest is browser APIs. |
@@ -47,7 +48,8 @@ itself, imported from `apps/desktop/src/renderer`, and the repository is `core/`
 - **Offline,** an open page keeps working and syncs when the connection is back. Opening or
   reloading Cue needs one: there's no service worker to serve the page itself.
 - **No link previews.** A page can't read another site to preview it.
-- **Signing out** removes the notes from the browser. More on accounts here in
+- **Without an account** a line above the title bar says the notes might not be saved.
+- **Signing out** removes the notes from the browser. More on accounts, and on going without, in
   [SYNC.md](../../docs/SYNC.md#web).
 - **Updates** are a reload. An open page looks for a new version hourly and when you come back to
   it. If a newer version has upgraded the database since, the old page asks to be reloaded.
@@ -73,19 +75,17 @@ The tests run in Chromium. Firefox 162 passed the same visit by hand-driven scri
 typing, reloading, a second tab, copy and paste, export, signing out and back in. Safari's engine
 (WebKitGTK 2.52) passed the parts that don't need storage to last, which that build can't do, so
 check saving and reloading in Safari itself. Safari can also clear a site's storage after a week
-of use without a visit to it; the account has the notes.
+of use without a visit to it. An account still has the notes; without one they're gone.
 
 At phone width everything fits and works, but the editor is made for a keyboard.
 
-## Going live
+## Deploying
 
-1. **Supabase → Auth → URL Configuration → Redirect URLs:** add `https://app.usecue.today/`, or
-   Sign in with Apple can't come back.
-2. **Vercel → `cue-web` → Environment Variables:** set `CUE_SUPABASE_URL` and `CUE_SUPABASE_KEY`
-   for Production. A build on Vercel fails without them. The server is also named in
-   `vercel.json`, whose policy is all the worker may connect to.
-3. **Merge to `main`,** then deploy it to production. The project's root directory is `apps/web`,
-   with files outside it included.
-4. **Vercel → Domains:** add `app.usecue.today`, and the DNS record it asks for.
-5. Sign in there with an emailed code and with Apple, in Safari too.
-6. Link to it from the site, and update the top-level README.
+Merging to `main` deploys it to production: the Vercel project `cue-web` builds `apps/web`, with
+files outside it included. Other branches get a preview.
+
+- **`CUE_SUPABASE_URL` and `CUE_SUPABASE_KEY`** are set there for Production and Preview. A build
+  on Vercel fails without them. The server is also named in `vercel.json`, whose policy is all
+  the worker may connect to.
+- **`https://app.usecue.today/`** is in Supabase's redirect URLs (Auth → URL Configuration), or
+  Sign in with Apple couldn't come back. It can't come back to previews.

@@ -2,7 +2,7 @@ import { weekViewDates } from '@shared/dates'
 import { controller } from './editor/controller'
 import { DaySection } from './editor/DaySection'
 import { ui, useStore } from './store/ui'
-import { Header, SaveStatus, ToastView } from './ui/Chrome'
+import { Header, NoAccountNotice, SaveStatus, ToastView } from './ui/Chrome'
 import { LinksPanel } from './ui/Links'
 import { MovePanel } from './ui/MoveTo'
 import { Palette } from './ui/Palette'
@@ -25,6 +25,7 @@ export function App() {
 
   return (
     <div className="app">
+      <NoAccountNotice />
       <Header />
       <main
         className="scroller"

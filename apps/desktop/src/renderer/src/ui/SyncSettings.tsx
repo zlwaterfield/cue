@@ -10,8 +10,9 @@ import { useStore } from '../store/ui'
 /**
  * The Sync pane in Settings. Sync is off until you sign in, with Apple or with your email
  * and a six-digit code. The web app asks for an account before it opens (`apps/web`), so
- * there signing in here is only for a session that ended. Builds without a sync server have
- * no Sync category at all. The words are the iPhone's (`shared/sync/status`).
+ * there signing in here is for a session that ended, or for someone who chose to go without.
+ * Builds without a sync server have no Sync category at all. The words are the iPhone's
+ * (`shared/sync/status`), except that the web says "sign in", as its first page does.
  */
 export function SyncSettings() {
   const state = useStore(syncState, (s) => s)
@@ -192,14 +193,16 @@ function SignIn({ state }: { state: SyncState }) {
     label = isDesktop ? 'Continue in your browser' : 'Continuing with Apple'
     help = isDesktop ? 'Finish signing in with Apple in your browser.' : 'Taking you to Apple to sign in.'
   } else if (step.kind === 'email') {
-    label = 'Turn on sync'
+    label = isDesktop ? 'Turn on sync' : 'Sign in'
     help = 'Continue with Apple, or enter your email and we’ll send a six-digit code.'
   } else if (state.needsSignIn) {
     label = 'Sync has stopped'
     help = <span className="setting-notice">{state.message}</span>
   } else {
-    label = 'Sync is off'
-    help = `Your notes are stored only ${here}. Turn on sync to keep them on your other devices too.`
+    label = isDesktop ? 'Sync is off' : 'You’re not signed in'
+    help = isDesktop
+      ? `Your notes are stored only ${here}. Turn on sync to keep them on your other devices too.`
+      : 'Your notes might not be saved. They’re only in this browser, which can delete them: Safari and iPhone browsers after a week without opening Cue, and any browser if space runs low or you clear its data. Sign in to keep them, and to have them on your other devices.'
   }
 
   return (
@@ -227,7 +230,7 @@ function SignIn({ state }: { state: SyncState }) {
               </button>
             ) : (
               <button className="button" onClick={() => go({ kind: 'email' })}>
-                Turn On Sync…
+                {isDesktop ? 'Turn On Sync…' : 'Sign In…'}
               </button>
             )}
           </div>
@@ -284,7 +287,7 @@ function SignIn({ state }: { state: SyncState }) {
               aria-label="Sign-in code"
             />
             <button className="button" type="submit" disabled={!!busy || !code.trim()}>
-              {busy === 'verify' ? 'Checking…' : 'Turn On Sync'}
+              {busy === 'verify' ? 'Checking…' : isDesktop ? 'Turn On Sync' : 'Sign In'}
             </button>
           </form>
           <div className="button-row">

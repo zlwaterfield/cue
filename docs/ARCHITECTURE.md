@@ -15,7 +15,7 @@ live elsewhere: [SYNC.md](SYNC.md) for sync, [MCP.md](MCP.md) for the assistant 
 | `core/` | The shared core: data model, SQLite schema, repository, clock, sync, MCP server, every editing operation. Imported as `@shared/*` by both apps and by relative path from the MCP function. |
 | `apps/desktop/` | The Mac app: Electron main process, preload bridge, React renderer, and the unit, integration and end-to-end tests for everything, `core/` included. |
 | `apps/mobile/` | The iPhone app: Expo / React Native, the same core in one JavaScript runtime. |
-| `apps/web/` | Cue in a browser, not launched: the Mac app's renderer, with a Web Worker as its main process. See [apps/web/README.md](../apps/web/README.md). |
+| `apps/web/` | Cue in a browser, at app.usecue.today: the Mac app's renderer, with a Web Worker as its main process. See [apps/web/README.md](../apps/web/README.md). |
 | `supabase/` | The sync server: Postgres migrations (`items`, `sync_push` and the limits on what a push may carry, `sync_pull`, realtime hints, terms, sign-up by emailed code), the `mcp` Edge Function, the sign-in email template. |
 | `site/` | usecue.today: static HTML, the OAuth consent page, and the `/mcp` proxy (`site/vercel.json`). |
 | `brand/` | Brand kit: tokens (`brand/tokens/tokens.json`, `tokens.css`, `contrast.md`), icon, store art, video. |
@@ -43,7 +43,7 @@ The root `package.json` has no dependencies. Its scripts forward to `apps/deskto
                │ the CueBridge in core/types.ts)
 ┌──────────────┴──────────── Renderer, React (src/renderer/src) ─────────┐
 │  boot.tsx            boot: controller.init, render, focus, ready       │
-│  main.tsx            runs boot (the web app does once you're signed in)│
+│  main.tsx            runs boot (the web app: after its sign-in page)   │
 │  App.tsx             the week, day or notes column and the overlays    │
 │  data/backend.ts     window.cue, or an in-memory stand-in in a browser │
 │  store/items.ts      the ItemStore instance (core/itemStore.ts)        │
