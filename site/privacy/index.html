@@ -51,7 +51,7 @@
 
   <header>
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated October 25, 2026</p>
+    <p class="updated">Last updated December 22, 2026</p>
   </header>
 
   <aside class="short">
@@ -78,7 +78,8 @@
         few hours whether there’s a newer version of Cue, and downloads it from there if
         there is. That request carries nothing about you or your notes, though GitHub sees your
         IP address, as any website would.</p>
-      <p>With an account, which sync uses on the Mac and iPhone, Cue stores:</p>
+      <p>With an account, which sync uses on the Mac and iPhone and Cue on the web always needs,
+        Cue stores:</p>
       <ul>
         <li><strong>Your email address</strong>, to sign you in and send your sign-in codes. With
           Sign in with Apple, Apple gives Cue an account identifier and an email address, which can
@@ -92,6 +93,9 @@
           and time, for security and fixing problems. They’re kept briefly and aren’t used to
           profile you.</li>
       </ul>
+      <p><strong>On the web,</strong> Cue also keeps a copy of your notes and your sign-in in that
+        browser’s own storage, so it opens quickly and works offline. Signing out removes both from
+        the browser. It sets no cookies.</p>
       <p>That’s everything. No contacts, location, advertising or hardware identifiers, or usage analytics.</p>
     </section>
 
@@ -117,11 +121,12 @@
         <li><strong>An email delivery service</strong> sends your sign-in codes.</li>
         <li><strong>Apple</strong> handles Sign in with Apple, and distributes the iPhone app
           through the App Store.</li>
-        <li><strong>Vercel</strong> hosts this website and passes assistant requests on to
-          Supabase.</li>
+        <li><strong>Vercel</strong> hosts this website and Cue on the web, and passes assistant
+          requests on to Supabase. Your notes go straight from the browser to Supabase.</li>
       </ul>
       <p>That is the whole list. The only servers Cue has are the Postgres database at
-        Supabase, with the sign-in and the assistant endpoint that sit on it, and this website.
+        Supabase, with the sign-in and the assistant endpoint that sit on it, and the ones that
+        serve this website and Cue on the web.
         They may store and process data in the United States and other countries.</p>
     </section>
 
@@ -132,9 +137,9 @@
           can read and edit your days for you, and what it does with them is covered by its own
           privacy policy. You can disconnect one at any time at
           <a href="/oauth/consent">usecue.today/oauth/consent</a>.</li>
-        <li><strong>Link previews.</strong> When a line is only a link, your device fetches that
-          page to show its title and image, just as if you’d opened it. Cue’s servers aren’t
-          involved.</li>
+        <li><strong>Link previews.</strong> On the Mac and iPhone, when a line is only a link, your
+          device fetches that page to show its title and image, just as if you’d opened it. Cue’s
+          servers aren’t involved.</li>
         <li><strong>Reporting an issue</strong> opens GitHub, where what you post is public.</li>
       </ul>
     </section>
@@ -148,10 +153,11 @@
     <section>
       <h2>Keeping and deleting your data</h2>
       <p>Your notes are kept for as long as you have an account. Delete it any time in Cue’s
-        Settings, on the Mac or the iPhone, and your account and notes are deleted from the server
-        straight away. Copies can stay in Supabase’s backups for up to 30 days, and copies on your
-        own devices stay until you remove them. You can export everything from the Mac, as
-        Markdown or JSON, at any time.</p>
+        Settings, on the Mac, the iPhone or the web, and your account and notes are deleted from the
+        server straight away. Copies can stay in Supabase’s backups for up to 30 days, and copies on
+        your own devices stay until you remove them. Deleting it on the web also removes the notes
+        from that browser. You can export everything from the Mac or the web, as Markdown or JSON,
+        at any time.</p>
     </section>
 
     <section>
