@@ -1,8 +1,8 @@
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect'
-import { SymbolView, type SFSymbol } from 'expo-symbols'
+import { SymbolView, type SFSymbol } from './Symbol'
 import * as Haptics from 'expo-haptics'
 import { isNotePage } from '@shared/notes'
 import { useStore } from '../core/store'
@@ -14,8 +14,12 @@ const BAR_HEIGHT = 56
 const TAB_WIDTH = 84
 const INSET = 4
 
-/** How far the bar floats above the bottom of the screen: just over the home indicator. */
-const barBottom = (inset: number): number => Math.max(inset - 12, 12)
+/**
+ * How far the bar floats above the bottom of the screen: on iOS, just over the home indicator.
+ * Android's inset can be its row of buttons, which the system shades over the app, so there
+ * the bar sits clear above it.
+ */
+const barBottom = (inset: number): number => (Platform.OS === 'android' ? inset + 8 : Math.max(inset - 12, 12))
 
 /** Room the bar takes at the bottom of the screen; the toast keeps clear of it. */
 export const tabBarSpace = (inset: number): number => barBottom(inset) + BAR_HEIGHT

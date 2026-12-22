@@ -1,6 +1,6 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
-import { SymbolView } from 'expo-symbols'
+import { SymbolView } from '../ui/Symbol'
 import type { ISODate } from '@shared/types'
 import { useNotePages, useNoteTitle } from '../core/notes'
 import { useStore } from '../core/store'
