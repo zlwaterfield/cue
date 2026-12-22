@@ -181,6 +181,22 @@ test('Markdown comes as a zip with a file for each day', async ({ page }) => {
   expect(contents).toContain('- line one ✓')
 })
 
+test('Settings fits a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page)
+  await page.keyboard.press('ControlOrMeta+,')
+  for (const name of ['General', 'Your data', 'About']) {
+    await page.getByRole('tab', { name }).click()
+    const pane = (await page.getByRole('tabpanel', { name }).boundingBox())!
+    expect(pane.width).toBeGreaterThan(300)
+    for (const button of await page.getByRole('tabpanel', { name }).getByRole('button').all()) {
+      const { x, width } = (await button.boundingBox())!
+      expect(x).toBeGreaterThanOrEqual(pane.x)
+      expect(x + width).toBeLessThanOrEqual(pane.x + pane.width)
+    }
+  }
+})
+
 test('says when the site has a newer version, and reloads into it', async ({ page }) => {
   await page.clock.install()
   await open(page)

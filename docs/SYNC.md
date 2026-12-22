@@ -323,11 +323,21 @@ npx supabase stop
 The web app ([apps/web/](../apps/web)) runs the Mac's service, engine and transport in its
 Web Worker, beside the database. What differs:
 
-- **It needs an account.** Cue opens on a sign-in page (`src/signIn.tsx`), because a browser
-  may clear a site's storage on its own, and notes that were only there would be gone. The
-  editor starts once someone is signed in, and isn't on the page before that. After that it
+- **It asks for an account first.** Cue opens on a sign-in page (`src/signIn.tsx`), because a
+  browser may clear a site's storage on its own, and notes that were only there would be gone.
+  The editor isn't on the page until someone signs in or chooses to go without. After that it
   opens straight from the browser's copy, without waiting for the sync server. A build without a
   sync server has no sign-in page and keeps notes in the browser only.
+- **Without an account** it works the same, with sync off, but says plainly what can happen.
+  **Use Without an Account** leads to a warning that lists when browsers delete a site's data
+  (Safari and iPhone browsers after seven days of use without a visit, any browser when space
+  runs low, private windows on closing), and only the second press goes on. From then on a line
+  above the title bar says the notes might not be saved, for as long as nobody is signed in
+  (`NoAccountNotice`). Cue also asks the browser to keep its storage
+  (`navigator.storage.persist`), which it may refuse. The choice is in the database's `meta`
+  (`without_account`), and signing in clears it. Signing in later, from that line or from
+  Settings, asks about the notes as below. Notes whose session ended belong to an account, so
+  the choice isn't offered for them; it is if that account was deleted.
 - **Sign in with Apple leaves the page.** Apple's page takes this one's place and comes back
   to the same address with a one-time code (`startAppleSignIn`, `finishAppleSignIn`). The
   PKCE verifier waits in the browser's private storage meanwhile, so a code made for someone

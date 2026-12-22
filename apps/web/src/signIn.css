@@ -55,6 +55,12 @@
   justify-content: center;
 }
 
+.sign-in .button.is-main {
+  color: var(--on-accent);
+  background: var(--accent);
+  box-shadow: none;
+}
+
 .sign-in .button-row {
   justify-content: center;
 }
@@ -67,6 +73,34 @@
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--text-2);
+}
+
+/* Read before going on, so all of it is as large and dark as a note. */
+.sign-in .sign-in-warning {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.sign-in-warning ~ .sign-in-help {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.sign-in .sign-in-risks {
+  width: min(360px, 100%);
+  padding: 14px 16px 14px 32px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  text-align: left;
+  text-wrap: pretty;
+  color: var(--text);
+}
+
+.sign-in-risks li + li {
+  margin-top: 8px;
 }
 
 .sign-in-help.setting-notice {

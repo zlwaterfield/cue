@@ -15,6 +15,8 @@ export interface WebBridge extends CueBridge {
   /** Send what's waiting to the server now: the page is being left. */
   pushNow(): void
   account(): Promise<AccountState>
+  /** Open straight into the editor from now on, until someone signs in. */
+  useWithoutAccount(): Promise<void>
   /** Back from Apple's page, with its code. */
   finishAppleSignIn(code: string): Promise<SyncResult>
 }
@@ -167,6 +169,7 @@ export function createBridge(onState: (state: StorageState) => void): WebBridge 
     platform: 'web',
     pushNow: () => void call('pushNow')(),
     account: call('account'),
+    useWithoutAccount: call('useWithoutAccount'),
     finishAppleSignIn: call('finishAppleSignIn'),
     loadDates: call('loadDates'),
     saveItems: async (items) => {

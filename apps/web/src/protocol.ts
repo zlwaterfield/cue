@@ -4,6 +4,8 @@ import type { CueBridge, Item, SyncResult, SyncState } from '@shared/types'
 /** What the page needs to know before it opens Cue. */
 export interface AccountState {
   signedIn: boolean
+  /** Someone chose to use Cue here without an account, and hasn't signed in since. */
+  withoutAccount: boolean
   sync: SyncState
   /** Lines in this browser, whoever wrote them. Only counted for the sign-in page. */
   lines: number
@@ -37,6 +39,8 @@ export interface WorkerApi
   recover(unsaved: Unsaved[]): Promise<void>
 
   account(): Promise<AccountState>
+  /** Open straight into the editor from now on, until someone signs in. */
+  useWithoutAccount(): Promise<void>
   /** Changes the server doesn't have, signed in or not. */
   unsent(): Promise<number>
   syncState(): Promise<SyncState>

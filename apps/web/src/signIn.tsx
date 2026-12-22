@@ -12,26 +12,41 @@ import './signIn.css'
 
 /**
  * The page before the editor. A browser may clear a site's storage on its own, so on the web
- * Cue needs an account to keep notes in; a build without a sync server goes straight in.
+ * Cue asks for an account to keep notes in, and says what can happen to them without one. A
+ * build without a sync server goes straight in.
  */
 
-/** Resolves once someone is signed in: at once, on any visit but the first. */
+/**
+ * Resolves once someone is signed in or has chosen to go without an account: at once, on any
+ * visit but the first.
+ */
 export async function signIn(bridge: WebBridge): Promise<void> {
   const returned = backFromApple()
   const account = await bridge.account()
   if (account.signedIn || !account.sync.available) return
+  // Signing in from Settings leaves for Apple's page too. Cancelled there, it's back to the editor.
+  if (account.withoutAccount && !returned?.code && !returned?.failure.error) {
+    // Chromium answers by how much a site is used, without asking anyone, so it may have changed.
+    if ('userAgentData' in navigator) keepStorage()
+    return
+  }
   // The exchange starts before the page is drawn, which only shows how it's going.
   const finishing = returned && (returned.code ? bridge.finishAppleSignIn(returned.code) : Promise.resolve(returned.failure))
   const root = createRoot(document.getElementById('root')!)
   await new Promise<void>((resolve) => {
     bridge.sync.onState((state) => state.email && resolve())
-    flushSync(() => root.render(<SignInPage bridge={bridge} account={account} finishing={finishing} />))
+    flushSync(() => root.render(<SignInPage bridge={bridge} account={account} finishing={finishing} onWithoutAccount={resolve} />))
   })
   root.unmount()
 }
 
+/** Ask the browser not to clear Cue's storage on its own. It may refuse, so nothing relies on it. */
+function keepStorage(): void {
+  void navigator.storage.persist().catch(() => {})
+}
+
 /** What Apple's page came back with, taken out of the address so a reload doesn't try it again. */
-function backFromApple(): { code: string | null; failure: SyncResult } | null {
+function backFromApple(): { code: string | null; failure: { ok: false; error: string } } | null {
   const query = new URLSearchParams(location.search)
   const code = query.get('code')
   const failure = query.get('error_code') ?? query.get('error')
@@ -42,19 +57,36 @@ function backFromApple(): { code: string | null; failure: SyncResult } | null {
   return { code: failure ? null : code, failure: { ok: false, error: cancelled ? '' : SIGN_IN_FAILED } }
 }
 
-function SignInPage({ bridge, account, finishing }: { bridge: WebBridge; account: AccountState; finishing: Promise<SyncResult> | null }) {
+interface SignInPageProps {
+  bridge: WebBridge
+  account: AccountState
+  finishing: Promise<SyncResult> | null
+  onWithoutAccount: () => void
+}
+
+function SignInPage({ bridge, account, finishing, onWithoutAccount }: SignInPageProps) {
   const { sync, lines } = account
   const form = useSignIn({ kind: 'email' }, sync.previousEmail ?? '')
   const { step, busy, error } = form
   const [isFinishing, setFinishing] = useState(!!finishing)
+  const [isWarning, setWarning] = useState(false)
   useEffect(() => {
     void finishing?.then((result) => {
       if (result.ok) return
+      // Kept the notes here out of the account after all.
+      if (!result.error && account.withoutAccount) return onWithoutAccount()
       setFinishing(false)
       form.setError(result.error || null)
     })
   }, [])
 
+  const goWithoutAccount = async (): Promise<void> => {
+    keepStorage()
+    await bridge.useWithoutAccount()
+    onWithoutAccount()
+  }
+
+  if (isWarning) return <Warning onBack={() => setWarning(false)} onContinue={goWithoutAccount} />
   return (
     <main className="sign-in">
       <Lockup theme={(document.documentElement.dataset.theme ?? 'system') as ThemePreference} />
@@ -128,11 +160,47 @@ function SignInPage({ bridge, account, finishing }: { bridge: WebBridge; account
           {/* A session that ended only needs signing in to again; the rest have nowhere else to go. */}
           {lines > 0 && !sync.previousEmail && <LinesHere bridge={bridge} lines={lines} />}
           <Agreement />
+          {/* The notes of a session that ended belong to its account. */}
+          {!sync.previousEmail && (
+            <button className="button is-quiet" onClick={() => (account.withoutAccount ? onWithoutAccount() : setWarning(true))}>
+              Use Without an Account
+            </button>
+          )}
         </>
       )}
       <a className="sign-in-about" href="https://www.usecue.today/">
         What is Cue?
       </a>
+    </main>
+  )
+}
+
+/** What can happen to notes that are only in a browser, before anyone writes one there. */
+function Warning({ onBack, onContinue }: { onBack: () => void; onContinue: () => void }) {
+  return (
+    <main className="sign-in">
+      <h1 className="sign-in-warning">Your notes might not be saved</h1>
+      <p className="sign-in-help">Without an account they’re kept only in this browser, and browsers can delete them without asking:</p>
+      <ul className="sign-in-risks">
+        <li>
+          <strong>Safari, and any browser on an iPhone or iPad,</strong> can delete them if you don’t open Cue for a week.
+        </li>
+        <li>
+          <strong>Every browser</strong> can delete them if your device runs low on space, and does if you clear your browsing data.
+        </li>
+        <li>
+          <strong>Private windows</strong> delete them when you close them.
+        </li>
+      </ul>
+      <p className="sign-in-help">There’s no other copy, so they can’t be brought back. An account is free and keeps them safe.</p>
+      <button className="button is-main" onClick={onBack} autoFocus>
+        Sign In Instead
+      </button>
+      <button className="button is-quiet" onClick={onContinue}>
+        Use Without an Account
+      </button>
+      <p className="sign-in-help">You can sign in later, and keep what you’ve written.</p>
+      <Agreement />
     </main>
   )
 }
