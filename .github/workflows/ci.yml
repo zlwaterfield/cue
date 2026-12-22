@@ -1,9 +1,9 @@
-# The checks that don't need a Mac: every app's typecheck, the Mac app's unit tests, and the
-# web app's tests in Chromium.
+# The checks that don't need a Mac: every app's typecheck, the Mac app's unit and
+# end-to-end tests, and the web app's tests in Chromium.
 #
-# The rest stay local, because they need hardware or a server this runner hasn't got. The
-# end-to-end tests (`pnpm test:e2e`) drive the packaged Mac app, the sync and MCP tests
-# (`pnpm test:sync`, the web's too) need a local Supabase, and `pnpm bench` measures a real machine.
+# The rest stay local, because they need hardware or a server this runner hasn't got. The sync
+# and MCP tests (`pnpm test:sync`, the web's too) need a local Supabase, the iPhone's Maestro
+# flows need a simulator, and `pnpm bench` measures a real machine.
 name: CI
 
 on:
@@ -39,6 +39,27 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+
+  # The real Electron app, on a virtual display. `launch` in tests/e2e/app.ts makes it act as on a Mac.
+  mac-app-e2e:
+    name: Mac app, end to end
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # pnpm doesn't run Electron's own install script, which downloads the app.
+      - run: node node_modules/electron/install.js
+      - run: xvfb-run -a pnpm test:e2e --trace off
 
   web-app:
     name: Web app

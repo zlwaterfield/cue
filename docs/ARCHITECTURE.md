@@ -20,7 +20,7 @@ live elsewhere: [SYNC.md](SYNC.md) for sync, [MCP.md](MCP.md) for the assistant 
 | `site/` | usecue.today: static HTML, the OAuth consent page, and the `/mcp` proxy (`site/vercel.json`). |
 | `brand/` | Brand kit: tokens (`brand/tokens/tokens.json`, `tokens.css`, `contrast.md`), icon, store art, video. |
 | `docs/` | This page, [SYNC.md](SYNC.md), [MCP.md](MCP.md), [ACCEPTANCE.md](ACCEPTANCE.md). |
-| `.github/workflows/ci.yml` | CI: every app's typecheck, the Mac app's unit tests and the web app's browser tests. |
+| `.github/workflows/ci.yml` | CI: every app's typecheck, the Mac app's unit and end-to-end tests, and the web app's browser tests. |
 
 The root `package.json` has no dependencies. Its scripts forward to `apps/desktop`
 (`pnpm test` is `pnpm -C apps/desktop test`). Each app installs on its own.
@@ -413,5 +413,6 @@ Shortcut deviations from the brief:
   Supabase stack ([SYNC.md](SYNC.md)).
 - iPhone: `pnpm typecheck` in `apps/mobile`, and the Maestro flows in `apps/mobile/e2e`
   ([apps/mobile/README.md](../apps/mobile/README.md#end-to-end-tests)).
-- CI (`.github/workflows/ci.yml`) runs both apps' typecheck and `pnpm test`. The rest
-  need a Mac or a server and run locally.
+- CI (`.github/workflows/ci.yml`) runs every app's typecheck, `pnpm test`, `pnpm test:e2e`
+  (on Linux, where `launch` in `tests/e2e/app.ts` makes the app act as on a Mac) and the web
+  app's tests. The rest need a simulator or a server and run locally.
