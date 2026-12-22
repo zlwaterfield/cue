@@ -47,7 +47,7 @@ The root `package.json` has no dependencies. Its scripts forward to `apps/deskto
 │  App.tsx             the week, day or notes column and the overlays    │
 │  data/backend.ts     window.cue, or an in-memory stand-in in a browser │
 │  store/items.ts      the ItemStore instance (core/itemStore.ts)        │
-│  store/ui.ts         Store<T>, view, selection, overlay, toast         │
+│  store/ui.ts         view, selection, overlay, toast                   │
 │  store/sync.ts, store/updates.ts   state pushed from main              │
 │  store/links.ts      link previews for lines that are only a link      │
 │  editor/controller.ts  focus, keys, selection, undo, every command     │
@@ -84,7 +84,9 @@ Scripts in `apps/desktop/scripts/`: `dev.mjs`, `release.mjs` (sign, notarize, st
    editor/geometry.ts  drop placement for touch drag and drop
    editor/rollover.ts  midnight while the iPhone app stays open
    looseEnds.ts    unfinished to-dos from the last 30 days, shown on Today
+   store.ts        Store<T>: a small observable store for app-level state
    links.ts        finding links, parsing page previews, fetchPage
+   linkPages.ts    LinkPages: which links' pages to read, and when
    linkList.ts     the Links list: collectLinks, filterLinks, grouping
    notes.ts        scratch and the starred notes: pages kept on days in 1000–1099,
                    and links to them from a day (cue://note/<page>)
@@ -98,6 +100,11 @@ Scripts in `apps/desktop/scripts/`: `dev.mjs`, `release.mjs` (sign, notarize, st
    zip.ts          the Markdown tree as one file, for a phone with no folders
    assistants.ts   assistantUrls: where an assistant connects
    terms.ts, feedback.ts   terms version and links, the report-an-issue URL
+
+core-react/        React hooks over the core, for every app (never the server)
+   hooks.ts        useStore, and itemHooks: useItem, useOutline
+   notes.ts        noteList: the notes to switch between, and their names
+   looseEnds.ts    useLooseEnds: Today's list of earlier to-dos, kept up to date
 ```
 
 ### The iPhone app and the server
@@ -248,7 +255,7 @@ Deno. Its tests are the Mac's unit tests.
 | Add an end-to-end test | `apps/desktop/tests/e2e/<area>.spec.ts`, using `launch()` from `tests/e2e/app.ts` (a throwaway data directory per run). iPhone flows go in `apps/mobile/e2e/*.yaml` (Maestro). | Run with `pnpm test:e2e` (builds `--mode test`, then Playwright), and `pnpm test:sync` for the sync spec. |
 | Release or packaging | `apps/desktop/electron-builder.yml`, `apps/desktop/scripts/release.mjs` and `upload-release.mjs`, the version in `apps/desktop/package.json`, and `src/main/updates.ts` for self-update. The iPhone side is `apps/mobile/app.config.ts` and `scripts/testflight.mjs`. | Only `pnpm release` builds turn on updates (`CUE_UPDATES`, `__CUE_UPDATES__` in `electron.vite.config.mts`). The sync server is baked in from `.env.production.local`. |
 | Change notes | `core/notes.ts` (what a note is, its page, its name, the order), `apps/desktop/src/renderer/src/notes/` (`model.ts`, `actions.ts`, `NoteStrip.tsx`) and `apps/mobile/src/core/notes.ts` / `src/ui/NoteStrip.tsx`. Where a note stands in for a date: `friendlyDate` (`core/dates.ts`), `linkGroup` / `linkDay` (`core/linkList.ts`), `markdownFiles` (`core/portability.ts`) and `pageName` (`core/mcp/server.ts`). | The 1000–1099 range is repeated in `core/dates.ts` and `core/mcp/server.ts`, which don't import `core/notes.ts`. Keep the three in step. Tests: `tests/unit/notes.test.ts`, `tests/e2e/notes.spec.ts`, and `apps/mobile/e2e/notes.yaml`. |
-| Change link previews or the Links list | `core/links.ts` (parsing, `fetchPage`), `core/linkList.ts`, `apps/desktop/src/main/links.ts` (cache, `links:preview`, `links:list`), `renderer/src/store/links.ts`, `ui/Links.tsx`, and `apps/mobile/src/core/links.ts`. | Previews are a local cache (`links.sqlite`), never synced. |
+| Change link previews or the Links list | `core/links.ts` (parsing, `fetchPage`), `core/linkList.ts`, `core/linkPages.ts` (`LinkPages`: when a page is read again), `apps/desktop/src/main/links.ts` (cache, `links:preview`, `links:list`), `renderer/src/store/links.ts`, `ui/Links.tsx`, and `apps/mobile/src/core/links.ts`. | Previews are a local cache (`links.sqlite`), never synced. |
 
 ## Decisions
 

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Alert } from 'react-native'
 import { router } from 'expo-router'
+import { useStore } from '@shared-react/hooks'
 import { statusLine } from '@shared/sync/status'
 import { sync } from '../../core/app'
-import { useStore } from '../../core/store'
 import { Row, Section, SettingsScreen } from '../../ui/SettingsList'
 
 /**

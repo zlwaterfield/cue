@@ -1,6 +1,7 @@
 import { UPDATES_OFF, type UpdateState } from '@shared/types'
 import { backend, isDesktop } from '../data/backend'
-import { showToast, Store } from './ui'
+import { Store } from '@shared/store'
+import { showToast } from './ui'
 
 /** The Mac app's own updates, pushed from the main process (src/main/updates.ts), or a newer web app to reload for. */
 export const updateState = new Store<UpdateState>(UPDATES_OFF)

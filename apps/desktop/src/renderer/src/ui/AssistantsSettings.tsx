@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
+import { useStore } from '@shared-react/hooks'
 import { ASSISTANTS_URL, assistantUrls } from '@shared/assistants'
 import { backend, isDesktop } from '../data/backend'
 import { syncState } from '../store/sync'
-import { useStore } from '../store/ui'
 
 /**
  * The Assistants pane in Settings: the URL an assistant connects to over MCP, and how. An

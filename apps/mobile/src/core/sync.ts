@@ -10,7 +10,7 @@ import { SIGN_IN_FAILED } from '@shared/sync/status'
 import { SupabaseSync, type SessionStore, type SyncConfig } from '@shared/sync/supabase'
 import { SYNC_OFF, type Item, type SyncResult, type SyncState } from '@shared/types'
 import { backgroundTask } from '../../modules/cue-native'
-import { Store } from './store'
+import { Store } from '@shared/store'
 
 /**
  * Sync on iPhone, as on the Mac: off by default, and Cue works the same either way. Until

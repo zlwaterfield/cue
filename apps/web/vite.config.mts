@@ -55,6 +55,7 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         '@shared': resolve(import.meta.dirname, '../../core'),
+        '@shared-react': resolve(import.meta.dirname, '../../core-react'),
         '@renderer': resolve(import.meta.dirname, '../desktop/src/renderer/src')
       },
       // The core and the renderer sit outside this folder; the packages they import are the

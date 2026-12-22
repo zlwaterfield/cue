@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { useStore } from '@shared-react/hooks'
 import { statusLine } from '@shared/sync/status'
 import { PRIVACY_URL, TERMS_URL } from '@shared/terms'
 import { isEmailAddress, NOT_AN_EMAIL } from '@shared/text'
 import type { SyncResult, SyncState } from '@shared/types'
 import { backend, here, isDesktop } from '../data/backend'
 import { syncState } from '../store/sync'
-import { useStore } from '../store/ui'
 
 /**
  * The Sync pane in Settings. Sync is off until you sign in, with Apple or with your email

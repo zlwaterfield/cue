@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useRef } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import { SymbolView } from 'expo-symbols'
 import * as Haptics from 'expo-haptics'
+import { looseEndHooks } from '@shared-react/looseEnds'
+import { useStore } from '@shared-react/hooks'
 import { shortDate } from '@shared/dates'
-import { collectLooseEnds, looseEndDays, looseEndsLabel, looseEndsRange } from '@shared/looseEnds'
+import { looseEndsLabel } from '@shared/looseEnds'
 import type { ISODate, Item } from '@shared/types'
 import { itemStore, repo } from '../core/app'
-import { useStore } from '../core/store'
 import { ui } from '../core/ui'
 import { metrics, useColors } from '../ui/theme'
 import { editor } from './controller'
 import { BOX } from './Marker'
+
+const { useLooseEnds } = looseEndHooks(itemStore, (from, to) => repo.datesWithOpenTodos(from, to))
 
 /**
  * The top of Today: one quiet line, "3 open from earlier days", that unfolds into those
@@ -27,11 +30,7 @@ export function LooseEnds({ today }: { today: ISODate }) {
   const finished = useRef({ today, ids: new Set<string>() })
   if (finished.current.today !== today) finished.current = { today, ids: new Set() }
   const kept = useCallback(() => finished.current.ids, [])
-  const dates = useOpenTodoDates(today, enabled, kept)
-  const version = useDays(dates)
-
-  // `version` changes whenever one of the days does.
-  const items = useMemo(() => collectLooseEnds(itemStore, dates, finished.current.ids), [dates, version])
+  const items = useLooseEnds(today, enabled, kept)
 
   if (!enabled || !items.length) return null
 
@@ -133,59 +132,6 @@ function LooseEnd({ item, today, onComplete }: { item: Item; today: ISODate; onC
       )}
     </View>
   )
-}
-
-/**
- * The earlier days that have an unfinished to-do, loaded into the store, plus the days of
- * those checked off here (`kept`). Asked again when the day changes, when edits here are
- * saved (a to-do moved back to an earlier day), and when sync or a sign-out changes things.
- */
-function useOpenTodoDates(today: ISODate, enabled: boolean, kept: () => ReadonlySet<string>): ISODate[] {
-  const [dates, setDates] = useState<ISODate[]>([])
-  useEffect(() => {
-    if (!enabled) return
-    let latest = 0
-    const refresh = async (): Promise<void> => {
-      const seq = ++latest
-      await itemStore.persistence.settle()
-      const { from, to } = looseEndsRange(today)
-      const found = repo.datesWithOpenTodos(from, to)
-      await itemStore.ensureLoaded(found)
-      // A later refresh started meanwhile; it has the newer answer.
-      if (seq !== latest) return
-      const next = looseEndDays(found, kept(), itemStore, today)
-      setDates((prev) => (prev.length === next.length && prev.every((d, i) => d === next[i]) ? prev : next))
-    }
-    void refresh()
-    const offSaved = itemStore.persistence.subscribe(() => {
-      if (itemStore.persistence.status.state === 'saved') void refresh()
-    })
-    const offExternal = itemStore.onExternal(() => void refresh())
-    const offReset = itemStore.onReset(() => void refresh())
-    return () => {
-      latest = -1
-      offSaved()
-      offExternal()
-      offReset()
-    }
-  }, [today, enabled, kept])
-  return dates
-}
-
-/**
- * A number that changes whenever anything on these days does. Days only announce lines
- * arriving, leaving and moving, so each line is watched too (checked off, retyped).
- */
-function useDays(dates: ISODate[]): number {
-  const [version, bump] = useReducer((n: number) => n + 1, 0)
-  useEffect(() => {
-    const offs = dates.flatMap((date) => [
-      itemStore.subscribeDate(date, bump),
-      ...itemStore.outline(date).map((row) => itemStore.subscribeItem(row.id, bump))
-    ])
-    return () => offs.forEach((off) => off())
-  }, [dates, version])
-  return version
 }
 
 const styles = StyleSheet.create({

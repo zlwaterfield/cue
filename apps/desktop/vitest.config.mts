@@ -3,10 +3,13 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   resolve: {
-    alias: { '@shared': resolve(import.meta.dirname, '../../core') },
+    alias: {
+      '@shared': resolve(import.meta.dirname, '../../core'),
+      '@shared-react': resolve(import.meta.dirname, '../../core-react')
+    },
     // As in electron.vite.config.mts: the packages the shared core imports come from the
     // copies installed for this app, not from next to the core.
-    dedupe: ['@supabase/supabase-js', 'fractional-indexing']
+    dedupe: ['react', '@supabase/supabase-js', 'fractional-indexing']
   },
   test: {
     include: ['tests/unit/**/*.test.ts', 'tests/integration/**/*.test.ts'],
