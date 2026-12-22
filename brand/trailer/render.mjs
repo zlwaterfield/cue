@@ -239,7 +239,7 @@ try {
     }
     if (whole) {
       // The poster: the end card.
-      await run('ffmpeg', ['-y', '-loglevel', 'error', '-ss', '42.5', '-i', outputs[1].file, '-frames:v', '1', join(OUT, 'cue-trailer-poster.png')])
+      await run('ffmpeg', ['-y', '-loglevel', 'error', '-ss', '47.5', '-i', outputs[1].file, '-frames:v', '1', join(OUT, 'cue-trailer-poster.png')])
     }
     console.log(`Done in ${Math.round((Date.now() - started) / 60000)} min`)
   }
