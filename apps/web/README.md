@@ -2,7 +2,7 @@
 
 The Mac app's editor, storage and sync in a browser. It isn't launched yet: see
 [going live](#going-live). It opens on a sign-in page, then works from the browser's own copy of
-your notes, offline too, and syncs. Without a sync server, a build has no sign-in and keeps
+your notes, and syncs. Without a sync server, a build has no sign-in and keeps
 notes in the browser only, which is how most of the tests run.
 
 ```sh
@@ -44,6 +44,8 @@ itself, imported from `apps/desktop/src/renderer`, and the repository is `core/`
   would let go of, such as ⌘L, ⌘D and ⌘1.
 - **Export** downloads: Markdown as one zip, as on the iPhone, and the same JSON backup.
 - **No daily snapshots** and no data folder to show (`macOnly`).
+- **Offline,** an open page keeps working and syncs when the connection is back. Opening or
+  reloading Cue needs one: there's no service worker to serve the page itself.
 - **No link previews.** A page can't read another site to preview it.
 - **Signing out** removes the notes from the browser. More on accounts here in
   [SYNC.md](../../docs/SYNC.md#web).

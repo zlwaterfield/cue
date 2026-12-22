@@ -326,7 +326,7 @@ Web Worker, beside the database. What differs:
 - **It needs an account.** Cue opens on a sign-in page (`src/signIn.tsx`), because a browser
   may clear a site's storage on its own, and notes that were only there would be gone. The
   editor starts once someone is signed in, and isn't on the page before that. After that it
-  opens straight from the browser's copy, with or without a connection. A build without a
+  opens straight from the browser's copy, without waiting for the sync server. A build without a
   sync server has no sign-in page and keeps notes in the browser only.
 - **Sign in with Apple leaves the page.** Apple's page takes this one's place and comes back
   to the same address with a one-time code (`startAppleSignIn`, `finishAppleSignIn`). The
