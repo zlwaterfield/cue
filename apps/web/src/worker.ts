@@ -1,8 +1,10 @@
 import { collectLinks, filterLinks } from '@shared/linkList'
+import { backupJSON, markdownFiles, parseBackup } from '@shared/portability'
 import { Repository, sameContent } from '@shared/repository'
 import { SyncService } from '@shared/sync/service'
 import type { Account } from '@shared/sync/supabase'
 import type { Item } from '@shared/types'
+import { zip } from '@shared/zip'
 import { openDatabase } from './db'
 import type { JoinAnswer, Message, Request, WorkerApi } from './protocol'
 
@@ -54,6 +56,19 @@ function serve(repo: Repository): Handlers {
     setSettings: (patch) => repo.setSettings(patch),
     // No page previews in a browser (CORS), so links are found by the words around them.
     links: (query, limit = 200) => filterLinks(collectLinks(repo.linkLines()), query, () => undefined, limit),
+    exportMarkdown: () => {
+      const files = markdownFiles(repo.allItems())
+      return files.length ? { zip: zip(files) as Uint8Array<ArrayBuffer>, count: files.length } : null
+    },
+    exportJSON: () => backupJSON(repo.deviceId, repo.allItems({ includeDeleted: true })),
+    importJSON: (json) => {
+      const { applied, skipped } = repo.applyRemote(parseBackup(json), { upload: true })
+      if (applied.length) {
+        send({ type: 'items', items: applied })
+        sync.localChange()
+      }
+      return { applied: applied.length, skipped }
+    },
     recover: (unsaved) => {
       for (const { at, items, sent } of unsaved) {
         const isNewer = (item: Item): boolean => {

@@ -55,8 +55,11 @@ const brand = {
   light: brandBlocks.find((b) => b.selector.includes(':root[data-theme="light"]'))!.vars,
   dark: brandBlocks.find((b) => b.selector === ':root:not([data-theme="light"])')!.vars
 }
-const appRoots = cssBlocks(read('apps/desktop/src/renderer/src/styles/app.css')).filter((b) => b.selector === ':root')
-const app = { light: appRoots[0].vars, dark: appRoots[1].vars }
+const appBlocks = cssBlocks(read('apps/desktop/src/renderer/src/styles/app.css'))
+const app = {
+  light: appBlocks.find((b) => b.selector === ':root')!.vars,
+  dark: appBlocks.find((b) => b.selector === ":root:not([data-theme='light'])")!.vars
+}
 const themeSource = read('apps/mobile/src/ui/theme.ts')
 const theme = { light: themePalette(themeSource, 'light'), dark: themePalette(themeSource, 'dark') }
 
@@ -72,6 +75,8 @@ describe('brand tokens', () => {
   it('has the same dark palette for the system setting and the explicit choice', () => {
     const explicit = brandBlocks.find((b) => b.selector === ':root[data-theme="dark"]')!.vars
     expect(Object.fromEntries(explicit)).toEqual(Object.fromEntries(brand.dark))
+    const appExplicit = appBlocks.find((b) => b.selector === ":root[data-theme='dark']")!.vars
+    expect(Object.fromEntries(appExplicit)).toEqual(Object.fromEntries(app.dark))
   })
 
   it('matches tokens.json', () => {

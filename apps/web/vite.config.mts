@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 
-const { version } = JSON.parse(readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf8')) as { version: string }
+// The web app has no releases of its own: it's the Mac app's code, as of a commit.
+const mac = JSON.parse(readFileSync(resolve(import.meta.dirname, '../desktop/package.json'), 'utf8')) as { version: string }
+const commit = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7)
+const version = commit ? `${mac.version} (${commit})` : mac.version
 
 /**
  * `vite preview`, and so the tests, answers with the headers in vercel.json, naming this

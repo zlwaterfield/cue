@@ -1,11 +1,14 @@
-import { UPDATES_OFF, type CueBridge, type Item, type SyncState } from '@shared/types'
+import { todayISO } from '@shared/dates'
+import { UPDATES_OFF, type CueBridge, type Item, type Settings, type SyncState } from '@shared/types'
 import { ask } from './ask'
+import { chooseText, download } from './files'
 import type { Message, Method, Request, WorkerApi } from './protocol'
+import { applyTheme } from './theme'
 import { forgetUnsaved, keepUnsaved, readUnsaved } from './unsaved'
 
 /**
  * `window.cue` in a browser. Storage and sync go to the worker; the rest is what a page can
- * do for itself. Export, import and link previews aren't here yet.
+ * do for itself. Sign in with Apple and link previews aren't here.
  */
 
 export type StorageState = 'opening' | 'waiting' | 'open' | 'failed'
@@ -93,7 +96,12 @@ export function createBridge(onState: (state: StorageState) => void): CueBridge 
 
   const saveItems = call('saveItems')
 
-  const later = async () => ({ ok: false as const, error: 'This isn’t in the web version yet.' })
+  /** Settings are read as the app starts, and come back from every change. */
+  const themed = async (settings: Promise<Settings>): Promise<Settings> => {
+    applyTheme((await settings).theme)
+    return settings
+  }
+  const failed = (error: unknown) => ({ ok: false as const, error: error instanceof Error ? error.message : String(error) })
   const never = (): (() => void) => () => {}
   const listen =
     <T>(listeners: Set<(value: T) => void>) =>
@@ -127,11 +135,34 @@ export function createBridge(onState: (state: StorageState) => void): CueBridge 
     search: call('search'),
     datesWithItems: call('datesWithItems'),
     datesWithOpenTodos: call('datesWithOpenTodos'),
-    getSettings: call('getSettings'),
-    setSettings: call('setSettings'),
-    exportMarkdown: later,
-    exportJSON: later,
-    importJSON: later,
+    getSettings: () => themed(call('getSettings')()),
+    setSettings: (patch) => themed(call('setSettings')(patch)),
+    exportMarkdown: async () => {
+      try {
+        const tree = await call('exportMarkdown')()
+        if (!tree) return { ok: false, error: 'Nothing to export yet' }
+        download(`Cue Export ${todayISO()}.zip`, tree.zip, 'application/zip')
+        return { ok: true, count: tree.count }
+      } catch (error) {
+        return failed(error)
+      }
+    },
+    exportJSON: async () => {
+      try {
+        download(`Cue Backup ${todayISO()}.json`, await call('exportJSON')(), 'application/json')
+        return { ok: true }
+      } catch (error) {
+        return failed(error)
+      }
+    },
+    importJSON: async () => {
+      try {
+        const json = await chooseText('.json,application/json')
+        return json === null ? { ok: false } : { ok: true, ...(await call('importJSON')(json)) }
+      } catch (error) {
+        return failed(error)
+      }
+    },
     revealDataFolder: async () => {},
     clipboardWrite: (text) => navigator.clipboard.writeText(text),
     clipboardRead: () => navigator.clipboard.readText(),
@@ -155,7 +186,7 @@ export function createBridge(onState: (state: StorageState) => void): CueBridge 
         if (deleted) location.reload()
         return result
       },
-      signInWithApple: later,
+      signInWithApple: async () => ({ ok: false, error: 'Sign in with Apple isn’t in the web version yet.' }),
       cancelSignIn: () => {},
       syncNow: call('syncNow'),
       signOut: call('signOut'),

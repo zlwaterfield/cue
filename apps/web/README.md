@@ -27,8 +27,20 @@ itself, imported from `apps/desktop/src/renderer`, and the repository is `core/`
 | `src/bridge.ts` | `CueBridge` in a page: storage and sync go to the worker, the rest is browser APIs. |
 | `src/worker.ts` | Holds the database (`Repository`) and syncs it (`core/sync/service.ts`). |
 | `src/ask.ts` | The Mac's alerts, as a dialog. |
+| `src/files.ts` | The Mac's save and open panels, as a download and a file picker. |
+| `src/theme.ts`, `public/theme.js` | The light or dark setting. The second runs before anything is drawn. |
 | `src/db.ts` | SQLite's WebAssembly build as a `SqlDatabase`, stored in OPFS. |
 | `src/unsaved.ts` | The last edits as the page closes. |
+
+## Where it differs from the Mac
+
+- **Keys** are shown as on the keyboard in use: ⌘ on a Mac, Ctrl elsewhere (`editor/keys.ts` in
+  the renderer). Browsers keep ⌘N and ⇧⌘N for their own windows, so Create item and New note have
+  no shortcut here (`browserKeeps` in `core/commands.ts`). Cue does take over others the browser
+  would let go of, such as ⌘L, ⌘D and ⌘1.
+- **Export** downloads: Markdown as one zip, as on the iPhone, and the same JSON backup.
+- **No daily snapshots** and no data folder to show (`macOnly`).
+- **Its version** is the Mac app's, with the commit it was built from.
 
 ## What it found
 
@@ -48,10 +60,5 @@ itself, imported from `apps/desktop/src/renderer`, and the repository is `core/`
 
 - Firefox hasn't been tried. Safari has only been tried by hand, before sync; it can clear a
   site's storage after a week of use without a visit to it, taking anything not synced.
-- Sign in with Apple, export, import and link previews.
-- The light and dark setting is saved but does nothing: the styles follow the system, and on
-  the Mac it's Electron that overrides it.
-- Shortcuts are always shown with ⌘, though Ctrl is what works on Windows and Linux. The browser
-  keeps some for itself (⌘N, ⌘T, ⌘W).
-- The title bar still leaves room for the Mac's window buttons.
+- Sign in with Apple and link previews. A page can't read another site to preview it.
 - A page left open while a newer version upgrades the database needs to be told to reload.

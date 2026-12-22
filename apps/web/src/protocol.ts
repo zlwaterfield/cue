@@ -20,6 +20,11 @@ export interface Unsaved {
 export interface WorkerApi
   extends Pick<CueBridge, 'loadDates' | 'saveItems' | 'search' | 'datesWithItems' | 'datesWithOpenTodos' | 'getSettings' | 'setSettings'> {
   links(query: string, limit?: number): Promise<LinkResults>
+  /** The whole Markdown tree in one zip, or null if nothing is written yet. */
+  exportMarkdown(): Promise<{ zip: Uint8Array<ArrayBuffer>; count: number } | null>
+  exportJSON(): Promise<string>
+  /** Merge a backup file's text. What changed also comes as an `items` message. */
+  importJSON(json: string): Promise<{ applied: number; skipped: number }>
   /** Save what an earlier page left behind, except where the stored line is newer. */
   recover(unsaved: Unsaved[]): Promise<void>
 
@@ -59,7 +64,7 @@ export type Message =
   | { type: 'result'; id: number; value: unknown }
   | { type: 'error'; id: number; message: string }
   | { type: 'sync'; state: SyncState }
-  /** Lines that changed on another device, already stored. */
+  /** Lines that changed on another device or came from a backup, already stored. */
   | { type: 'items'; items: Item[] }
   /** Signing in to `email` with `lines` lines already here. Sign-in waits for `answerJoin`. */
   | { type: 'join'; email: string; lines: number }

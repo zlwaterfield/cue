@@ -1,7 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { MONTHS, parts } from '@shared/dates'
 import { indicator, INDICATOR_DELAY, statusLine } from '@shared/sync/status'
+import { isDesktop } from '../data/backend'
 import { controller } from '../editor/controller'
+import { keysOf, withKeys } from '../editor/keys'
 import { itemStore } from '../store/items'
 import { syncState } from '../store/sync'
 import { dismissToast, ui, useStore } from '../store/ui'
@@ -30,40 +32,40 @@ export function Header() {
   const [back, forward] = view.mode === 'notes' ? ['Previous note', 'Next note'] : ['Previous day', 'Next day']
 
   return (
-    <header className="titlebar">
+    <header className={`titlebar${isDesktop ? '' : ' is-web'}`}>
       <div className="titlebar-left">
-        <button className="icon-btn" onMouseDown={keep} onClick={() => controller.execute('go.prevDay')} title={`${back}  ⌘[`} aria-label={back}>
+        <button className="icon-btn" onMouseDown={keep} onClick={() => controller.execute('go.prevDay')} title={withKeys(back, 'go.prevDay')} aria-label={back}>
           <Chevron dir="left" />
         </button>
-        <button className="icon-btn" onMouseDown={keep} onClick={() => controller.execute('go.nextDay')} title={`${forward}  ⌘]`} aria-label={forward}>
+        <button className="icon-btn" onMouseDown={keep} onClick={() => controller.execute('go.nextDay')} title={withKeys(forward, 'go.nextDay')} aria-label={forward}>
           <Chevron dir="right" />
         </button>
-        <button className="view-title" onMouseDown={keep} onClick={() => controller.execute('go.date')} title="Go to date  ⌘J">
+        <button className="view-title" onMouseDown={keep} onClick={() => controller.execute('go.date')} title={withKeys('Go to date', 'go.date')}>
           {title}
         </button>
       </div>
       <div className="titlebar-right">
         <div className="segmented is-small" role="tablist">
-          <button role="tab" aria-selected={isToday} className={isToday ? 'is-active' : ''} onMouseDown={keep} onClick={() => controller.execute('go.today')} title="Today  ⌘1">
+          <button role="tab" aria-selected={isToday} className={isToday ? 'is-active' : ''} onMouseDown={keep} onClick={() => controller.execute('go.today')} title={withKeys('Today', 'go.today')}>
             Today
           </button>
-          <button role="tab" aria-selected={view.mode === 'week'} className={view.mode === 'week' ? 'is-active' : ''} onMouseDown={keep} onClick={() => controller.execute('go.week')} title="This week  ⌘3">
+          <button role="tab" aria-selected={view.mode === 'week'} className={view.mode === 'week' ? 'is-active' : ''} onMouseDown={keep} onClick={() => controller.execute('go.week')} title={withKeys('This week', 'go.week')}>
             Week
           </button>
           {/* Scratch and the starred notes: the third place, beside Today and Week. */}
-          <button role="tab" aria-selected={view.mode === 'notes'} className={view.mode === 'notes' ? 'is-active' : ''} onMouseDown={keep} onClick={() => controller.execute('go.notes')} title="Notes  ⌘4">
+          <button role="tab" aria-selected={view.mode === 'notes'} className={view.mode === 'notes' ? 'is-active' : ''} onMouseDown={keep} onClick={() => controller.execute('go.notes')} title={withKeys('Notes', 'go.notes')}>
             Notes
           </button>
         </div>
         <SyncIndicator />
-        <button className="icon-btn" onMouseDown={keep} onClick={() => controller.execute('search.open')} title="Search  ⌘F" aria-label="Search">
+        <button className="icon-btn" onMouseDown={keep} onClick={() => controller.execute('search.open')} title={withKeys('Search', 'search.open')} aria-label="Search">
           <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden>
             <circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.5" />
             <path d="M10.4 10.4L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
           </svg>
         </button>
         <button className="kbd-btn" onMouseDown={keep} onClick={() => controller.execute('palette.open')} title="Command palette">
-          ⌘K
+          {keysOf('palette.open')}
         </button>
       </div>
     </header>
@@ -122,7 +124,7 @@ export function ToastView() {
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => controller.undoToast()}
         >
-          Undo <kbd>⌘Z</kbd>
+          Undo <kbd>{keysOf('edit.undo')}</kbd>
         </button>
       )}
       {toast.action && (

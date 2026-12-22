@@ -7,6 +7,7 @@ import { openLinkedNote } from '../notes/actions'
 import { useLinkedNoteTitle } from '../notes/model'
 import { icons } from '../ui/icons'
 import { controller } from './controller'
+import { hasMod } from './keys'
 import { beginTextPointer } from './pointer'
 
 /**
@@ -71,7 +72,7 @@ function PageLine({
     down.current = null
     if (e.button !== 0) return
     // Shift-click selects a range of lines; a drag selects the lines it crosses.
-    if (!e.metaKey) beginTextPointer(e, id, date)
+    if (!hasMod(e)) beginTextPointer(e, id, date)
     if (e.defaultPrevented) return
     e.preventDefault()
     down.current = { x: e.clientX, y: e.clientY }

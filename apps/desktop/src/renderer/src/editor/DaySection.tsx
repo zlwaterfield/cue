@@ -4,6 +4,7 @@ import type { ISODate } from '@shared/types'
 import { controller, ghostId } from './controller'
 import { useOutline } from './hooks'
 import { ItemRow } from './ItemRow'
+import { withKeys } from './keys'
 import { LooseEnds } from './LooseEnds'
 import { isNotePage, noteTitle, SCRATCH } from '../notes/model'
 
@@ -92,10 +93,10 @@ export const DaySection = memo(function DaySection({
           {scratch && rows.length === 0 && <span className="day-sub">Type or paste anything. It stays until you clear it.</span>}
           {rows.length > 0 && (
             <span className="note-actions">
-              <button onMouseDown={keep} onClick={act('notes.copy')} title="Copy page  ⇧⌘C">
+              <button onMouseDown={keep} onClick={act('notes.copy')} title={withKeys('Copy page', 'notes.copy')}>
                 Copy
               </button>
-              <button onMouseDown={keep} onClick={act('notes.discard')} title={`${scratch ? 'Clear scratch' : 'Delete note'}  ⌥⌘⌫`}>
+              <button onMouseDown={keep} onClick={act('notes.discard')} title={withKeys(scratch ? 'Clear scratch' : 'Delete note', 'notes.discard')}>
                 {scratch ? 'Clear' : 'Delete'}
               </button>
             </span>

@@ -1,8 +1,29 @@
-import { COMMANDS } from '@shared/commands'
+import { COMMANDS, shortcutKeys, type CommandMeta } from '@shared/commands'
+import { isDesktop } from '../data/backend'
 
 /** Keyboard shortcut matching against the shared command list. */
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform) || navigator.userAgent.includes('Mac')
+
+/** The commands this app offers, with the shortcuts that reach it: a browser has fewer of both. */
+export const commands: CommandMeta[] = isDesktop
+  ? COMMANDS
+  : COMMANDS.filter((c) => !c.macOnly).map((c) => (c.browserKeeps ? { ...c, shortcut: undefined } : c))
+
+/** The keycaps to show for a shortcut. The Mac app's are always a Mac's. */
+export const keycaps = (shortcut: string): string[] => shortcutKeys(shortcut, isDesktop || isMac)
+
+/** A command's shortcut on one line, ⇧⌘C or Ctrl+Shift+C, or '' if it has none here. */
+export function keysOf(id: string): string {
+  const shortcut = commands.find((c) => c.id === id)?.shortcut
+  return shortcut ? keycaps(shortcut).join(isDesktop || isMac ? '' : '+') : ''
+}
+
+/** A button's tooltip: what it does, then the command's shortcut. */
+export const withKeys = (label: string, id: string): string => `${label}  ${keysOf(id)}`.trimEnd()
+
+/** ⌘ on a Mac, Ctrl elsewhere. */
+export const hasMod = (e: { metaKey: boolean; ctrlKey: boolean }): boolean => (isMac ? e.metaKey : e.ctrlKey)
 
 interface Parsed {
   key: string
@@ -48,17 +69,17 @@ export function eventKey(e: KeyboardEvent | React.KeyboardEvent): string {
 
 export function matches(e: KeyboardEvent | React.KeyboardEvent, shortcut: string): boolean {
   const p = parse(shortcut)
-  const mod = isMac ? e.metaKey : e.ctrlKey
   const ctrl = isMac ? e.ctrlKey : false
-  return eventKey(e) === p.key && mod === p.mod && e.shiftKey === p.shift && e.altKey === p.alt && ctrl === p.ctrl
+  return eventKey(e) === p.key && hasMod(e) === p.mod && e.shiftKey === p.shift && e.altKey === p.alt && ctrl === p.ctrl
 }
 
-const BINDINGS = COMMANDS.filter((c) => c.shortcut).map((c) => ({ id: c.id, shortcut: c.shortcut! }))
+const BINDINGS = commands.filter((c) => c.shortcut).map((c) => ({ id: c.id, shortcut: c.shortcut! }))
+// What Redo is everywhere but the Mac, as well as Ctrl+Shift+Z.
+if (!isMac) BINDINGS.push({ id: 'edit.redo', shortcut: 'Mod+Y' })
 
 /** The command bound to this key event, if any (⌘-based shortcuts only). */
 export function commandFor(e: KeyboardEvent | React.KeyboardEvent): string | null {
-  const mod = isMac ? e.metaKey : e.ctrlKey
-  if (!mod) return null
+  if (!hasMod(e)) return null
   for (const binding of BINDINGS) if (matches(e, binding.shortcut)) return binding.id
   return null
 }

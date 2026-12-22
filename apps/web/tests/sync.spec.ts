@@ -128,6 +128,28 @@ test('asks about lines already here, and each answer does what it says', async (
   for (const c of [first.context, context, third.context]) await c.close()
 })
 
+test('an imported backup reaches the account', async ({ browser }) => {
+  const email = testEmail('import')
+  const old = await device(browser)
+  await old.page.keyboard.type('line from a backup')
+  await saved(old.page).toBe(1)
+  await settings(old.page)
+  await old.page.getByRole('tab', { name: 'Your data' }).click()
+  const downloading = old.page.waitForEvent('download')
+  await old.page.getByRole('button', { name: 'JSON Backup…', exact: true }).click()
+  const backup = await (await downloading).path()
+
+  const a = await device(browser, email)
+  const b = await device(browser, email)
+  await settings(a.page)
+  await a.page.getByRole('tab', { name: 'Your data' }).click()
+  const choosing = a.page.waitForEvent('filechooser')
+  await a.page.getByRole('button', { name: 'Import JSON Backup…' }).click()
+  await (await choosing).setFiles(backup)
+  await expect.poll(() => today(b.page)).toEqual(['line from a backup'])
+  for (const c of [old.context, a.context, b.context]) await c.close()
+})
+
 test('works offline, and catches up on coming back', async ({ browser }) => {
   const email = testEmail('offline')
   const a = await device(browser, email)

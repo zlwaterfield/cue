@@ -143,6 +143,9 @@ describe('Repository', () => {
     expect(importJSON(fresh, backup).applied).toHaveLength(2)
     expect(importJSON(fresh, backup).applied).toHaveLength(0)
     expect(() => importJSON(fresh, '{"format":"other"}')).toThrow(/not a Cue backup/)
+    expect(() => importJSON(fresh, 'null')).toThrow(/not a Cue backup/)
+    expect(() => importJSON(fresh, 'not json')).toThrow(/not valid JSON/)
+    expect(() => importJSON(fresh, '{"format":"cue.backup","formatVersion":99,"items":[]}')).toThrow(/newer version/)
   })
 
   it('stays fast with years of data', () => {
