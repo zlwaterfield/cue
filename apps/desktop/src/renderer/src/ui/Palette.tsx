@@ -109,7 +109,7 @@ function PalettePanel({ overlay }: { overlay: PaletteOverlay }) {
   useEffect(() => {
     if (mode !== 'search') return
     let cancelled = false
-    const timer = setTimeout(async () => {
+    const look = async (): Promise<void> => {
       // Search reads the database, so let just-made edits land first.
       await itemStore.persistence.settle()
       const q = query.trim()
@@ -118,7 +118,8 @@ function PalettePanel({ overlay }: { overlay: PaletteOverlay }) {
         setFound({ query: q, results })
         setIndex(0)
       }
-    }, 30)
+    }
+    const timer = setTimeout(() => void look(), 30)
     return () => {
       cancelled = true
       clearTimeout(timer)

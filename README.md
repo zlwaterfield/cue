@@ -165,7 +165,7 @@ Build Cue from source on an Apple silicon Mac with Node 24+ and pnpm:
 ```sh
 git clone https://github.com/zlwaterfield/cue.git
 cd cue
-pnpm install:all   # the Mac app and the iPhone app, each with its own lockfile
+pnpm install:all   # the Mac, web and iPhone apps, each with its own lockfile
 pnpm dev           # run the Mac app with hot reload
 pnpm package       # or build apps/desktop/release/mac-arm64/Cue.app
 ```
@@ -231,6 +231,7 @@ pnpm test         # unit tests
 pnpm test:e2e     # end-to-end tests against the real app
 pnpm test:sync    # sync and MCP against a local Supabase (see docs/SYNC.md)
 pnpm typecheck
+pnpm lint
 pnpm bench        # performance against the budgets
 ```
 

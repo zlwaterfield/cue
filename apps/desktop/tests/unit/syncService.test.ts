@@ -432,14 +432,12 @@ describe('SyncService', () => {
     it('says the first download is under way until it finishes, even across a relaunch', async () => {
       const { repo, server, service, client } = setup()
       server.push(memoryRepo().saveItems([newItem({ text: 'on the account' })]))
-      const { pull } = client
       client.pull = () => new Promise(() => {})
       await service.verifyCode('me@example.com', '1')
       expect(service.download().downloading).toBe(true)
       await vi.waitFor(() => expect(service.download().recent).toBe(true))
 
       const restarted = setup(repo, server)
-      restarted.client.pull = pull
       await restarted.service.start()
       expect(restarted.service.download().downloading).toBe(true)
       await vi.waitFor(() => expect(restarted.service.download().downloading).toBe(false))

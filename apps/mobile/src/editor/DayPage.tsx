@@ -178,7 +178,7 @@ export const DayPage = memo(function DayPage({ date }: { date: ISODate }) {
         if (id) editor.scroller?.reveal(date, id)
       }, RESETTLE_AFTER)
     },
-    [date]
+    [date, scrollState]
   )
   useEffect(() => () => void (resettle.current && clearTimeout(resettle.current)), [])
 

@@ -67,7 +67,7 @@ export default function Sync() {
   return (
     <SettingsScreen title="Sync">
       <Section footnote={statusLine(state, now)}>
-        <Row label={state.email} action="Sync Now" onPress={syncNow} disabled={syncing || state.status === 'syncing'} />
+        <Row label={state.email} action="Sync Now" onPress={() => void syncNow()} disabled={syncing || state.status === 'syncing'} />
       </Section>
 
       <Section footnote="Every note stays on this iPhone. Turn sync back on any time.">

@@ -20,7 +20,7 @@ live elsewhere: [SYNC.md](SYNC.md) for sync, [MCP.md](MCP.md) for the assistant 
 | `site/` | usecue.today: static HTML, the OAuth consent page, and the `/mcp` proxy (`site/vercel.json`). |
 | `brand/` | Brand kit: tokens (`brand/tokens/tokens.json`, `tokens.css`, `contrast.md`), icon, store art, video. |
 | `docs/` | This page, [SYNC.md](SYNC.md), [MCP.md](MCP.md), [ACCEPTANCE.md](ACCEPTANCE.md). |
-| `.github/workflows/ci.yml` | CI: every app's typecheck, the Mac app's unit and end-to-end tests, and the web app's browser tests. |
+| `.github/workflows/ci.yml` | CI: every app's typecheck, the linter, the Mac app's unit and end-to-end tests, the web app's browser tests, and the iPhone app's bundle. |
 
 The root `package.json` has no dependencies. Its scripts forward to `apps/desktop`
 (`pnpm test` is `pnpm -C apps/desktop test`). Each app installs on its own.
@@ -246,7 +246,7 @@ Deno. Its tests are the Mac's unit tests.
 | Change undo, typed Markdown, or moving lines to a day | `core/editor/session.ts` (`EditorSession`: `commit`, `replay`, `announce`, `autoformat`, `moveToDate`) and `core/editor/undo.ts` (`UndoManager`, `revert`, `GROUPS`). What differs on each screen is the `EditorView` each controller passes it. | Test in `apps/desktop/tests/unit/session.test.ts` and `undo.test.ts`. |
 | Add an item field | `Item` in `core/types.ts`. In `core/repository.ts`: `validateItem`, `COLUMNS`, `ItemRow`, `toItem`, `write`, `sameContent` and `isTextOnlyChange`. Also `Tx.create` / `Tx.netChanges` (`core/editor/tx.ts`) and `GROUPS` in `undo.ts`. | Also needs a SQLite migration (next row) and a server migration. The server side is the `items` table, `sync_push` and `sync_pull` in a new `supabase/migrations/<timestamp>_*.sql`, plus the column lists in `SupabaseSync.pullDates` (`core/sync/supabase.ts`) and `COLUMNS` in `core/mcp/notes.ts`. Then `core/portability.ts` / `core/markdown.ts` if export should carry it. |
 | Change the SQLite schema | Append a new entry to `MIGRATIONS` in `core/sqlite.ts`. Never edit an old one. | Both apps run `migrate` at open. A database newer than the app refuses to open. Tests: `repository.test.ts`. |
-| Add a bridge (IPC) method | Its type in `CueBridge` (`core/types.ts`), the `ipcRenderer` call in `apps/desktop/src/preload/index.ts`, `ipcMain.handle(...)` in `registerIpc` (`apps/desktop/src/main/index.ts`), and the stand-in in `MemoryBackend` (`renderer/src/data/backend.ts`). | Keep it narrow and typed. Coerce arguments in main (`String(url)`). Main-to-renderer events use `broadcast(channel, …)` and a `subscribe` in the preload. |
+| Add a bridge (IPC) method | Its type in `CueBridge` (`core/types.ts`) and channel in `Calls` (`apps/desktop/src/ipc.ts`), the `call` in `apps/desktop/src/preload/index.ts`, its handler in `registerIpc` (`apps/desktop/src/main/index.ts`), and the stand-in in `MemoryBackend` (`renderer/src/data/backend.ts`). | Keep it narrow and typed. Coerce arguments in main (`String(url)`). The typecheck fails until both sides have it. Main-to-renderer events are in `Broadcasts`, and use `broadcast(channel, …)` and a `subscribe` in the preload. |
 | Change sync or merge behaviour | `core/sync/engine.ts` (when and what to push or pull), `core/repository.ts` (`applyRemote`, `pendingChanges`, `acknowledge`), `core/sync/supabase.ts` (transport, auth, realtime), and `supabase/migrations/` (server functions). Account lifecycle is in `core/sync/service.ts`; what only iOS needs is in `apps/mobile/src/core/sync.ts`. | Read [SYNC.md](SYNC.md) first. `sync_push` refuses a whole push of more than 1,000 records, or with a version more than a day ahead of the server's clock (`*_sync_push_limits.sql`), so keep `batchSize` (500) under 1,000. Tests: `sync.test.ts` (against `MemorySyncServer`), `syncService.test.ts`, `supabaseErrors.test.ts`, `supabaseFetch.test.ts`, and `tests/integration/supabase.test.ts` / `pnpm test:sync` against a local Supabase. |
 | Add a setting | `Settings` and `DEFAULT_SETTINGS` in `core/types.ts`, and the per-field check in `Repository.getSettings`. The Mac control is in `SettingsSheet` (`ui/Sheets.tsx`, through `controller.updateSettings`), the iPhone one in `apps/mobile/src/app/settings/` (through `updateSettings` in `src/core/app.ts`). | Settings live in the `meta` table and aren't synced. |
 | Change styling or colours | `apps/desktop/src/renderer/src/styles/app.css` (Mac) and `apps/mobile/src/ui/theme.ts` (iPhone). | The dark colours are in `app.css` twice, for a dark system and for Dark chosen in the web app. Colours are copies of `brand/tokens/tokens.json`. Change the tokens first; `tests/unit/tokens.test.ts` fails if the copies drift. Recheck contrast in `brand/tokens/contrast.md`. |
@@ -421,6 +421,8 @@ Shortcut deviations from the brief:
   Supabase stack ([SYNC.md](SYNC.md)).
 - iPhone: `pnpm typecheck` in `apps/mobile`, and the Maestro flows in `apps/mobile/e2e`
   ([apps/mobile/README.md](../apps/mobile/README.md#end-to-end-tests)).
-- CI (`.github/workflows/ci.yml`) runs every app's typecheck, `pnpm test`, `pnpm test:e2e`
+- `pnpm lint`, from the root, checks every app for what the typecheck can't see: promises
+  nobody waits for, and React hooks with wrong dependencies (`.oxlintrc.json`).
+- CI (`.github/workflows/ci.yml`) runs every app's typecheck, the linter, `pnpm test`, `pnpm test:e2e`
   (on Linux, where `launch` in `tests/e2e/app.ts` makes the app act as on a Mac) and the web
-  app's tests. The rest need a simulator or a server and run locally.
+  app's tests, and bundles the iPhone app's JavaScript. The rest need a simulator or a server and run locally.

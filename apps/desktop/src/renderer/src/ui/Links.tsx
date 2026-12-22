@@ -74,12 +74,13 @@ function Links() {
 
   useEffect(() => {
     let cancelled = false
-    const timer = setTimeout(async () => {
+    const look = async (): Promise<void> => {
       // The list reads the database, so let just-made edits land first.
       await itemStore.persistence.settle()
       const results = await backend.links(query, shown)
       if (!cancelled) setFound({ query: query.trim(), ...results })
-    }, 30)
+    }
+    const timer = setTimeout(() => void look(), 30)
     return () => {
       cancelled = true
       clearTimeout(timer)

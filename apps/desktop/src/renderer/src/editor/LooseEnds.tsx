@@ -10,7 +10,7 @@ import { ui } from '../store/ui'
 import { refreshCaret } from './caret'
 import { controller } from './controller'
 
-const { useLooseEnds } = looseEndHooks(itemStore, backend.datesWithOpenTodos)
+const { useLooseEnds } = looseEndHooks(itemStore, (from, to) => backend.datesWithOpenTodos(from, to))
 
 /** Clicks here never take the caret out of the page. */
 const keepCaret = (e: React.MouseEvent): void => e.preventDefault()

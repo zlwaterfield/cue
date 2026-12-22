@@ -81,6 +81,7 @@ function SignInPage({ bridge, account, finishing, onWithoutAccount }: SignInPage
       setFinishing(false)
       form.setError(result.error || null)
     })
+    // oxlint-disable-next-line react/exhaustive-deps -- once: what the page came back from Apple with never changes
   }, [])
 
   const goWithoutAccount = async (): Promise<void> => {
@@ -89,7 +90,7 @@ function SignInPage({ bridge, account, finishing, onWithoutAccount }: SignInPage
     onWithoutAccount()
   }
 
-  if (isWarning) return <Warning onBack={() => setWarning(false)} onContinue={goWithoutAccount} />
+  if (isWarning) return <Warning onBack={() => setWarning(false)} onContinue={() => void goWithoutAccount()} />
   return (
     <main className="sign-in">
       <Lockup theme={(document.documentElement.dataset.theme ?? 'system') as ThemePreference} />

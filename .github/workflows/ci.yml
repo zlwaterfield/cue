@@ -1,5 +1,6 @@
-# The checks that don't need a Mac: every app's typecheck, the Mac app's unit and
-# end-to-end tests, and the web app's tests in Chromium.
+# The checks that don't need a Mac: every app's typecheck, the linter, the Mac app's unit and
+# end-to-end tests, the web app's tests in Chromium, and that the iPhone app's JavaScript
+# bundles.
 #
 # The rest stay local, because they need hardware or a server this runner hasn't got. The sync
 # and MCP tests (`pnpm test:sync`, the web's too) need a local Supabase, the iPhone's Maestro
@@ -96,3 +97,21 @@ jobs:
           cache-dependency-path: apps/mobile/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      # Metro finds the shared folders its own way, which the typecheck knows nothing about.
+      - run: pnpm exec expo export --platform ios --no-bytecode --output-dir "$RUNNER_TEMP/bundle"
+
+  # It reads types to find promises nobody waits for, so it needs every app's packages.
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/*/pnpm-lock.yaml
+      - run: |
+          for app in desktop web mobile; do pnpm -C "apps/$app" install --frozen-lockfile; done
+      - run: pnpm lint

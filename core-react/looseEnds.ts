@@ -12,7 +12,7 @@ export function looseEndHooks(itemStore: ItemStore, read: (from: ISODate, to: IS
   function useLooseEnds(today: ISODate, enabled: boolean, kept: () => ReadonlySet<string>): Item[] {
     const dates = useOpenTodoDates(today, enabled, kept)
     const version = useDays(dates)
-    // `version` changes whenever one of the days does.
+    // oxlint-disable-next-line react/exhaustive-deps -- `version` changes whenever one of the days does
     return useMemo(() => collectLooseEnds(itemStore, dates, kept()), [dates, version, kept])
   }
 

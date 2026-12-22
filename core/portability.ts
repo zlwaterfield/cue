@@ -47,6 +47,7 @@ export function markdownFiles(items: Item[]): ExportFile[] {
     const source = { outline: () => buildOutline(page), get: (id: string) => page.find((i) => i.id === id) }
     const title = noteTitle(source, date)
     // A name a file can have, and its own: two notes called the same get "Name 2".
+    // oxlint-disable-next-line no-control-regex -- control characters are among what a name can't have
     const base = title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Untitled'
     let name = base
     for (let n = 2; names.has(name.toLowerCase()); n++) name = `${base} ${n}`

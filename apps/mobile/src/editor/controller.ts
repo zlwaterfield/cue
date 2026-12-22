@@ -203,7 +203,7 @@ export class Editor {
     const title = noteTitle(date)
     if (ui.get().focusedId) Keyboard.dismiss()
     this.commit(date === SCRATCH ? 'Clear scratch' : 'Delete note', (tx) => void ops.remove(tx, ids), { before: { kind: 'none' } })
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
     // With the note gone, scratch is the page left to show.
     if (date !== SCRATCH) void this.goTo(SCRATCH)
     this.session.announce(date === SCRATCH ? 'Scratch cleared' : `Deleted “${title}”`)
@@ -447,7 +447,7 @@ export class Editor {
     const marker = this.session.autoformat(id, commonPrefix(previous, text) + 1, { place: false })
     if (!marker) return
     this.stripped.set(id, marker)
-    Haptics.selectionAsync()
+    void Haptics.selectionAsync()
   }
 
   /** Pasted lines become items, nested the way they were written. */
@@ -501,7 +501,7 @@ export class Editor {
     if (!item) return
     if (item.type === 'bullet') {
       this.commit('Convert', (tx) => ops.setType(tx, [id], 'todo'))
-      Haptics.selectionAsync()
+      void Haptics.selectionAsync()
     } else if (item.type === 'todo') {
       this.complete(id)
     } else {
@@ -515,7 +515,7 @@ export class Editor {
     if (!item) return
     if (item.type !== 'todo') {
       this.commit('Convert', (tx) => ops.setType(tx, [id], 'todo'))
-      Haptics.selectionAsync()
+      void Haptics.selectionAsync()
       return
     }
     this.complete(id)
@@ -524,8 +524,8 @@ export class Editor {
   private complete(id: string): void {
     let result: ReturnType<typeof ops.toggleDone> = null
     this.commit('Complete', (tx) => void (result = ops.toggleDone(tx, [id])))
-    if (result === 'completed') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-    else Haptics.selectionAsync()
+    if (result === 'completed') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+    else void Haptics.selectionAsync()
   }
 
   /**
@@ -551,7 +551,7 @@ export class Editor {
     if (!date) return
     this.undo.seal()
     this.commit('Link note', (tx) => (this.materialize(tx, id) ? ops.linkNote(tx, date, id, note) : null))
-    Haptics.selectionAsync()
+    void Haptics.selectionAsync()
   }
 
   /** Open a linked note, unless it has gone since. */
@@ -570,18 +570,18 @@ export class Editor {
       ops.setType(tx, [id], next)
       return { id, ...caret }
     })
-    Haptics.selectionAsync()
+    void Haptics.selectionAsync()
   }
 
   indent(id: string): void {
     const caret = this.caretOf(id)
     const indented = this.commit('Indent', (tx) => (this.materialize(tx, id) && ops.indent(tx, [id]) ? { id, ...caret } : null))
-    if (!indented) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
+    if (!indented) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
   }
 
   outdent(id: string): void {
     const caret = this.caretOf(id)
-    if (!this.commit('Outdent', (tx) => (ops.outdent(tx, [id]) ? { id, ...caret } : null))) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
+    if (!this.commit('Outdent', (tx) => (ops.outdent(tx, [id]) ? { id, ...caret } : null))) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
   }
 
   remove(id: string): void {
@@ -593,13 +593,13 @@ export class Editor {
       ops.remove(tx, [id])
       return next
     })
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
     this.session.announce('Deleted')
   }
 
   async moveTo(id: string, date: ISODate): Promise<void> {
     const moved = await this.session.moveToDate([id], date, () => (ui.get().focusedId === id ? this.neighborAfterRemoval(id) : null))
-    if (moved) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+    if (moved) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
   }
 
   /** Move to tomorrow, or a day later if the line is already there or beyond. */
@@ -620,7 +620,7 @@ export class Editor {
   /** Move earlier to-dos (with what's under them) to the end of today, leaving the caret alone. */
   async pullToToday(ids: string[]): Promise<void> {
     const moved = await this.session.pullToToday(ids, this.animated(ui.get().today))
-    if (moved) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+    if (moved) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
   }
 
   /** The line the caret moves to when the focused line leaves the page. */
