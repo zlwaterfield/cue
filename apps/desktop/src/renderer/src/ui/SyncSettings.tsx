@@ -9,7 +9,8 @@ import { useStore } from '../store/ui'
 
 /**
  * The Sync pane in Settings. Sync is off until you sign in, with Apple or with your email
- * and a six-digit code; on the web, with your email only. Builds without a sync server have
+ * and a six-digit code. The web app asks for an account before it opens (`apps/web`), so
+ * there signing in here is only for a session that ended. Builds without a sync server have
  * no Sync category at all. The words are the iPhone's (`shared/sync/status`).
  */
 export function SyncSettings() {
@@ -31,6 +32,7 @@ function useNow(ms: number): number {
 function SignedIn({ state }: { state: SyncState }) {
   const now = useNow(15_000)
   const [busy, setBusy] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // A failed sync leaves the status Offline or paused, and the status line says why, so
   // Sync Now has nothing to add.
@@ -38,6 +40,11 @@ function SignedIn({ state }: { state: SyncState }) {
     setBusy(true)
     await backend.sync.syncNow()
     setBusy(false)
+  }
+  const signOut = async (): Promise<void> => {
+    setLeaving(true)
+    await backend.sync.signOut()
+    setLeaving(false)
   }
   const deleteAccount = async (): Promise<void> => {
     const result = await backend.sync.deleteAccount()
@@ -61,17 +68,24 @@ function SignedIn({ state }: { state: SyncState }) {
       </div>
       <div className="setting">
         <div>
-          <div className="setting-label">Turn off sync</div>
-          <div className="setting-help">Every note stays {here}. Turn sync back on any time.</div>
+          <div className="setting-label">{isDesktop ? 'Turn off sync' : 'Sign out'}</div>
+          <div className="setting-help">
+            {isDesktop
+              ? `Every note stays ${here}. Turn sync back on any time.`
+              : 'Takes your notes off this browser. They stay in your account and on your other devices.'}
+          </div>
         </div>
-        <button className="button is-quiet" onClick={() => void backend.sync.signOut()}>
-          Turn Off Sync
+        <button className="button is-quiet" onClick={() => void signOut()} disabled={leaving}>
+          {isDesktop ? 'Turn Off Sync' : leaving ? 'Signing Out…' : 'Sign Out'}
         </button>
       </div>
       <div className="setting">
         <div>
           <div className="setting-label">Delete account</div>
-          <div className="setting-help">Deletes your account and its notes from the sync server. Notes {here} stay here.</div>
+          <div className="setting-help">
+            Deletes your account and its notes from the sync server
+            {isDesktop ? `. Notes ${here} stay here.` : ' and from this browser. Your other devices keep theirs.'}
+          </div>
         </div>
         <button className="button is-quiet" onClick={() => void deleteAccount()}>
           Delete Account…
@@ -81,16 +95,14 @@ function SignedIn({ state }: { state: SyncState }) {
   )
 }
 
-type Step = { kind: 'off' } | { kind: 'email' } | { kind: 'code'; email: string } | { kind: 'apple'; back: Step }
+const OFF: Step = { kind: 'off' }
 
-/**
- * Off, then Sign in with Apple or your email, then (for email) the code. If the server
- * ended the session, Off says so and offers to sign in again the same way (or, for a
- * deleted account, to turn sync on afresh).
- */
-function SignIn({ state }: { state: SyncState }) {
-  const [step, setStep] = useState<Step>({ kind: 'off' })
-  const [email, setEmail] = useState('')
+export type Step = { kind: 'off' } | { kind: 'email' } | { kind: 'code'; email: string } | { kind: 'apple'; back: Step }
+
+/** Signing in, step by step, from `first`. Settings and the web app's first page each lay it out. */
+export function useSignIn(first: Step, knownEmail = '') {
+  const [step, setStep] = useState(first)
+  const [email, setEmail] = useState(knownEmail)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState<'send' | 'verify' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -111,7 +123,7 @@ function SignIn({ state }: { state: SyncState }) {
     if (result.ok) onSuccess?.()
     else if (result.error) setError(result.error)
     // Cancelled, and the code is used up: start over.
-    else go({ kind: 'off' })
+    else go(first)
   }
 
   const sendCode = (address: string): void => {
@@ -159,6 +171,16 @@ function SignIn({ state }: { state: SyncState }) {
     void run('verify', () => backend.sync.verifyCode(step.email, code))
   }
 
+  return { step, go, email, setEmail, code, setCode, busy, error, setError, sendCode, submitEmail, verify, signInWithApple, cancelApple }
+}
+
+/**
+ * Off, then Sign in with Apple or your email, then (for email) the code. If the server
+ * ended the session, Off says so and offers to sign in again the same way (or, for a
+ * deleted account, to turn sync on afresh).
+ */
+function SignIn({ state }: { state: SyncState }) {
+  const { step, go, email, setEmail, code, setCode, busy, error, sendCode, submitEmail, verify, signInWithApple, cancelApple } = useSignIn(OFF)
   const previous = state.previousEmail
   // The label says where the sign-in has got to; the rail already says "Sync".
   let label: string
@@ -167,13 +189,11 @@ function SignIn({ state }: { state: SyncState }) {
     label = 'Check your email'
     help = `Enter the code we sent to ${step.email}.`
   } else if (step.kind === 'apple') {
-    label = 'Continue in your browser'
-    help = 'Finish signing in with Apple in your browser.'
+    label = isDesktop ? 'Continue in your browser' : 'Continuing with Apple'
+    help = isDesktop ? 'Finish signing in with Apple in your browser.' : 'Taking you to Apple to sign in.'
   } else if (step.kind === 'email') {
     label = 'Turn on sync'
-    help = isDesktop
-      ? 'Continue with Apple, or enter your email and we’ll send a six-digit code.'
-      : 'Enter your email and we’ll send a six-digit code. If you already sync your Mac or iPhone, use the email shown there under Settings ▸ Sync.'
+    help = 'Continue with Apple, or enter your email and we’ll send a six-digit code.'
   } else if (state.needsSignIn) {
     label = 'Sync has stopped'
     help = <span className="setting-notice">{state.message}</span>
@@ -194,7 +214,7 @@ function SignIn({ state }: { state: SyncState }) {
           <div className="setting-actions">
             {state.needsSignIn && (
               <button className="button is-quiet" onClick={() => void backend.sync.signOut()}>
-                Not Now
+                {isDesktop ? 'Not Now' : 'Sign Out'}
               </button>
             )}
             {previous ? (
@@ -224,11 +244,9 @@ function SignIn({ state }: { state: SyncState }) {
       {step.kind === 'off' && previous && <Agreement />}
       {step.kind === 'email' && (
         <>
-          {isDesktop && (
-            <div className="button-row">
-              <AppleButton onClick={signInWithApple} disabled={!!busy} />
-            </div>
-          )}
+          <div className="button-row">
+            <AppleButton onClick={signInWithApple} disabled={!!busy} />
+          </div>
           <form className="inline-form" onSubmit={submitEmail} noValidate>
             <input
               className="field"
@@ -284,7 +302,7 @@ function SignIn({ state }: { state: SyncState }) {
 }
 
 /** Wherever a sign-in starts. Signing in records it (`SupabaseSync.acceptTerms`); links open in the browser. */
-function Agreement() {
+export function Agreement() {
   return (
     <div className="setting-legal">
       By continuing, you agree to Cue’s{' '}
@@ -301,7 +319,7 @@ function Agreement() {
 }
 
 /** Apple's button: black on light, white on dark, with the Apple logo (Human Interface Guidelines). */
-function AppleButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+export function AppleButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
   return (
     <button className="button is-apple" type="button" onClick={onClick} disabled={disabled}>
       <svg width="11" height="13" viewBox="0 0 814 1000" aria-hidden>

@@ -1,8 +1,9 @@
-# The checks that don't need a Mac: both apps' typecheck, and the Mac app's unit tests.
+# The checks that don't need a Mac: every app's typecheck, the Mac app's unit tests, and the
+# web app's tests in Chromium.
 #
 # The rest stay local, because they need hardware or a server this runner hasn't got. The
 # end-to-end tests (`pnpm test:e2e`) drive the packaged Mac app, the sync and MCP tests
-# (`pnpm test:sync`) need a local Supabase, and `pnpm bench` measures a real machine.
+# (`pnpm test:sync`, the web's too) need a local Supabase, and `pnpm bench` measures a real machine.
 name: CI
 
 on:
@@ -38,6 +39,25 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+
+  web-app:
+    name: Web app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm test --trace off
 
   iphone-app:
     name: iPhone app

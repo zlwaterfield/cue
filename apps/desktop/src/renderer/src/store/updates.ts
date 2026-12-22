@@ -1,8 +1,8 @@
 import { UPDATES_OFF, type UpdateState } from '@shared/types'
-import { backend } from '../data/backend'
+import { backend, isDesktop } from '../data/backend'
 import { showToast, Store } from './ui'
 
-/** The Mac app's own updates, pushed from the main process (src/main/updates.ts). */
+/** The Mac app's own updates, pushed from the main process (src/main/updates.ts), or a newer web app to reload for. */
 export const updateState = new Store<UpdateState>(UPDATES_OFF)
 
 export function initUpdates(): void {
@@ -16,8 +16,8 @@ export function initUpdates(): void {
 }
 
 function showReady(state: UpdateState): void {
-  showToast(`Cue ${state.version} is ready. It installs when you quit.`, {
-    action: { label: 'Restart Now', run: () => backend.updates.install() },
+  showToast(isDesktop ? `Cue ${state.version} is ready. It installs when you quit.` : 'A new version of Cue is ready.', {
+    action: { label: isDesktop ? 'Restart Now' : 'Reload', run: () => backend.updates.install() },
     duration: 10_000
   })
 }

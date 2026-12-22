@@ -1,35 +1,52 @@
 import { todayISO } from '@shared/dates'
-import { UPDATES_OFF, type CueBridge, type Item, type Settings, type SyncState } from '@shared/types'
+import type { CueBridge, Item, Settings, SyncResult, SyncState } from '@shared/types'
 import { ask } from './ask'
 import { chooseText, download } from './files'
-import type { Message, Method, Request, WorkerApi } from './protocol'
+import type { AccountState, Message, Method, Request, WorkerApi } from './protocol'
 import { applyTheme } from './theme'
+import { createUpdates } from './updates'
 import { forgetUnsaved, keepUnsaved, readUnsaved } from './unsaved'
 
 /**
  * `window.cue` in a browser. Storage and sync go to the worker; the rest is what a page can
- * do for itself. Sign in with Apple and link previews aren't here.
+ * do for itself. Link previews aren't here.
  */
+export interface WebBridge extends CueBridge {
+  /** Send what's waiting to the server now: the page is being left. */
+  pushNow(): void
+  account(): Promise<AccountState>
+  /** Back from Apple's page, with its code. */
+  finishAppleSignIn(code: string): Promise<SyncResult>
+}
 
-export type StorageState = 'opening' | 'waiting' | 'open' | 'failed'
+export type StorageState = 'opening' | 'waiting' | 'open' | 'failed' | 'outdated'
 
 type Reply = { resolve(value: unknown): void; reject(error: Error): void }
 
 const ADD = 'Add Notes'
 const DELETE = 'Delete Notes'
 const DELETE_ACCOUNT = 'Delete Account'
+const SIGN_OUT = 'Sign Out'
 
-export function createBridge(onState: (state: StorageState) => void): CueBridge & { pushNow(): void } {
+export function createBridge(onState: (state: StorageState) => void): WebBridge {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'cue-storage' })
   const replies = new Map<number, Reply>()
   let lastId = 0
   let isOpen = false
   const syncListeners = new Set<(state: SyncState) => void>()
   const itemListeners = new Set<(items: Item[]) => void>()
+  /** Lines that arrived before the editor was listening. */
+  const early: Item[] = []
   /** Saves the worker hasn't answered yet. */
   const saving = new Set<Item[]>()
-  /** Signing in deleted the lines that were here, which the page is still showing. */
+  /** The editor is up, and showing lines. */
+  let started = false
+  /** Signing in deleted the lines that were here. */
   let deleted = false
+  /** Signed out, and the notes are gone from here: nothing the page still holds may be saved. */
+  let left = false
+  /** Counts Sign in with Apple attempts, so a cancelled one doesn't leave the page. */
+  let appleAttempt = 0
   let opened!: () => void
   /** Never settles if the database can't be opened: the page says so instead of starting. */
   const ready = new Promise<void>((resolve) => (opened = resolve))
@@ -41,9 +58,9 @@ export function createBridge(onState: (state: StorageState) => void): CueBridge 
       worker.postMessage({ id, method, args } satisfies Request)
     })
 
-  const fail = (message: string): void => {
+  const fail = (message: string, outdated = false): void => {
     console.error('Cue couldn’t open its storage:', message)
-    onState('failed')
+    onState(outdated ? 'outdated' : 'failed')
   }
 
   /** Runs before anything is read, so the first page shown already has the recovered edits. */
@@ -70,11 +87,13 @@ export function createBridge(onState: (state: StorageState) => void): CueBridge 
 
   worker.onmessage = ({ data }: MessageEvent<Message>) => {
     if (data.type === 'waiting') onState('waiting')
-    else if (data.type === 'failed') fail(data.message)
+    else if (data.type === 'failed') fail(data.message, data.outdated)
     else if (data.type === 'open') start().catch((error) => fail(String(error)))
     else if (data.type === 'sync') for (const listener of syncListeners) listener(data.state)
-    else if (data.type === 'items') for (const listener of itemListeners) listener(data.items)
-    else if (data.type === 'join') void askToJoin(data.email, data.lines)
+    else if (data.type === 'items') {
+      if (!itemListeners.size) early.push(...data.items)
+      for (const listener of itemListeners) listener(data.items)
+    } else if (data.type === 'join') void askToJoin(data.email, data.lines)
     else {
       const reply = replies.get(data.id)
       replies.delete(data.id)
@@ -110,6 +129,24 @@ export function createBridge(onState: (state: StorageState) => void): CueBridge 
       return () => listeners.delete(listener)
     }
 
+  /** Start again from the sign-in page, with nothing of this account's left on the page. */
+  const leave = (): void => {
+    left = true
+    location.reload()
+  }
+
+  /** Whether to go ahead and sign out, having asked if it would lose anything. */
+  const maySignOut = async (): Promise<boolean> => {
+    await call('pushNow')()
+    const [{ needsSignIn, previousEmail }, unsent] = await Promise.all([call('syncState')(), call('unsent')()])
+    const orphaned = needsSignIn && !previousEmail
+    if (!orphaned && !unsent) return true
+    const detail = orphaned
+      ? 'Your account was deleted, so these notes are no longer on the sync server. Signing out removes them from this browser. To keep a copy, export them first under Your data.'
+      : `${unsent === 1 ? '1 change hasn’t' : `${unsent} changes haven’t`} reached the sync server, and signing out now loses ${unsent === 1 ? 'it' : 'them'}.`
+    return (await ask(orphaned ? 'Remove your notes from this browser?' : 'Sign out before everything has synced?', detail, ['Cancel', SIGN_OUT])) === SIGN_OUT
+  }
+
   // Hints from the server don't reach a sleeping computer or a frozen tab, so catch up.
   const resume = call('resumeSync')
   window.addEventListener('focus', () => void resume())
@@ -121,14 +158,17 @@ export function createBridge(onState: (state: StorageState) => void): CueBridge 
 
   return {
     platform: 'web',
-    /** Send what's waiting to the server now: the page is being left. */
     pushNow: () => void call('pushNow')(),
+    account: call('account'),
+    finishAppleSignIn: call('finishAppleSignIn'),
     loadDates: call('loadDates'),
-    saveItems: (items) => {
+    saveItems: async (items) => {
+      if (left) return []
       saving.add(items)
       return saveItems(items).finally(() => saving.delete(items))
     },
     saveItemsSync: (items) => {
+      if (left) return
       const saved = keepUnsaved(items, [...saving].flat())
       post('saveItems', [items]).then(saved, (error) => console.error('Final save failed', error))
     },
@@ -172,33 +212,59 @@ export function createBridge(onState: (state: StorageState) => void): CueBridge 
     linkPreview: async () => null,
     onLinkPreview: never,
     links: call('links'),
-    markInteractive: () => void call('startSync')(),
+    markInteractive: () => {
+      started = true
+      void call('startSync')()
+    },
     onCommand: never,
-    onItemsChanged: listen(itemListeners),
+    onItemsChanged: (listener) => {
+      const stop = listen(itemListeners)(listener)
+      if (early.length) listener(early.splice(0))
+      return stop
+    },
     sync: {
       getState: call('syncState'),
       onState: listen(syncListeners),
       sendCode: call('sendCode'),
       verifyCode: async (email, code) => {
         deleted = false
+        const showing = started
         const result = await call('verifyCode')(email, code)
-        // The page still holds the deleted lines, and Undo could bring them back.
-        if (deleted) location.reload()
+        // The editor still holds the deleted lines, and Undo could bring them back.
+        if (deleted && showing) location.reload()
         return result
       },
-      signInWithApple: async () => ({ ok: false, error: 'Sign in with Apple isn’t in the web version yet.' }),
-      cancelSignIn: () => {},
+      // Apple's page takes this one's place, and comes back to it with a code (`signIn.tsx`).
+      signInWithApple: async () => {
+        const attempt = ++appleAttempt
+        const result = await call('startAppleSignIn')(`${location.origin}/`)
+        if (attempt !== appleAttempt) return { ok: false, error: '' }
+        if (!result.ok) return result
+        location.assign(result.url)
+        return new Promise(() => {})
+      },
+      cancelSignIn: () => {
+        appleAttempt += 1
+        window.stop()
+      },
       syncNow: call('syncNow'),
-      signOut: call('signOut'),
+      signOut: async () => {
+        if (!(await maySignOut())) return
+        await call('signOut')()
+        leave()
+      },
       deleteAccount: async () => {
         const answer = await ask(
           'Delete your sync account?',
-          'Your notes are removed from the sync server and your other devices stop syncing. Notes in this browser stay here.',
+          'Your notes are deleted from the sync server and from this browser. Your other devices stop syncing, and keep the notes they have.',
           ['Cancel', DELETE_ACCOUNT]
         )
-        return answer === DELETE_ACCOUNT ? call('deleteAccount')() : null
+        if (answer !== DELETE_ACCOUNT) return null
+        const result = await call('deleteAccount')()
+        if (result.ok) leave()
+        return result
       }
     },
-    updates: { getState: async () => UPDATES_OFF, onState: never, check: async () => UPDATES_OFF, install: () => {} }
+    updates: createUpdates()
   }
 }

@@ -242,6 +242,65 @@ describe('SyncService', () => {
     expect(repo.allItems().map((i) => i.text)).toEqual(['stays here'])
   })
 
+  it('takes the notes off this device when asked to, and signing in again brings them back', async () => {
+    const { repo, server, service, client } = setup()
+    repo.saveItems([newItem({ text: 'on the account' })])
+    expect(service.signedInAs()).toBeNull()
+    await service.verifyCode('me@example.com', '1')
+    await vi.waitFor(() => expect(service.state()).toMatchObject({ status: 'idle', pending: 0 }))
+    expect(service.signedInAs()).toBe('me@example.com')
+    // Known after a restart too, before anything has connected.
+    const restarted = setup(repo, server)
+    expect(restarted.service.signedInAs()).toBe('me@example.com')
+    expect(restarted.connect).not.toHaveBeenCalled()
+
+    await service.signOut({ removeNotes: true })
+    expect(repo.allItems()).toEqual([])
+    expect(repo.pendingCount()).toBe(0)
+    expect(service.signedInAs()).toBeNull()
+    expect(client.signOut).toHaveBeenCalled()
+    // Nothing was deleted from the account, and it all comes back.
+    expect(server.snapshot().map((i) => [i.text, i.deleted])).toEqual([['on the account', false]])
+    await service.verifyCode('me@example.com', '1')
+    await vi.waitFor(() => expect(repo.allItems().map((i) => i.text)).toEqual(['on the account']))
+  })
+
+  it('takes the notes off this device with the account, if asked to', async () => {
+    const { repo, service, client } = setup()
+    repo.saveItems([newItem({ text: 'on the account' })])
+    await service.verifyCode('me@example.com', '1')
+    await vi.waitFor(() => expect(service.state()).toMatchObject({ status: 'idle', pending: 0 }))
+    vi.mocked(client.deleteAccount).mockRejectedValueOnce(new Error('offline'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await service.deleteAccount({ removeNotes: true })).toMatchObject({ ok: false })
+    expect(repo.allItems()).toHaveLength(1)
+    expect(await service.deleteAccount({ removeNotes: true })).toEqual({ ok: true })
+    expect(repo.allItems()).toEqual([])
+    expect(service.state()).toMatchObject({ email: null, status: 'off' })
+  })
+
+  it('signs in with Apple by leaving the page and coming back to a new one', async () => {
+    const { repo, server, service } = setup()
+    expect(await service.startAppleSignIn('https://app.test/')).toEqual({ ok: true, url: 'https://appleid.test/auth?redirect=https%3A%2F%2Fapp.test%2F' })
+    expect(service.signedInAs()).toBeNull()
+
+    // The page that comes back signs in first and starts syncing later, once.
+    const back = setup(repo, server)
+    expect(await back.service.finishAppleSignIn('abc')).toEqual({ ok: true })
+    await back.service.start()
+    expect(back.client.exchangeCode).toHaveBeenCalledWith('abc')
+    expect(back.client.listen).toHaveBeenCalledTimes(1)
+    expect(back.service.state()).toMatchObject({ email: 'me@privaterelay.appleid.com' })
+
+    const failed = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(failed.client.appleSignInUrl).mockRejectedValue(new SyncError('No Apple here.'))
+    expect(await failed.service.startAppleSignIn('https://app.test/')).toEqual({ ok: false, error: 'No Apple here.' })
+    vi.mocked(failed.client.exchangeCode).mockRejectedValue(new Error('invalid flow state'))
+    expect(await failed.service.finishAppleSignIn('abc')).toEqual({ ok: false, error: 'Couldn’t sign in. Try again in a moment.' })
+    expect(failed.service.signedInAs()).toBeNull()
+  })
+
   it('reports wrong codes without turning sync on', async () => {
     const { service, client } = setup()
     vi.mocked(client.verifyCode).mockRejectedValueOnce(new SyncError('That code is wrong or has expired.'))

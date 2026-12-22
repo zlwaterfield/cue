@@ -108,6 +108,11 @@ export class SyncService {
     this.ended = this.readEnded()
   }
 
+  /** The account this device is signed in to, known before `start` has loaded anything. */
+  signedInAs(): string | null {
+    return (this.account ?? this.readAccount())?.email ?? null
+  }
+
   /** Resume syncing if this device was signed in. Call once the first screen is up. */
   async start(): Promise<void> {
     if (this.started) return
@@ -264,25 +269,56 @@ export class SyncService {
     this.browserSignIn?.cancel()
   }
 
-  /** Stop syncing on this device. Local notes are untouched and keep working. */
-  async signOut(): Promise<void> {
+  /**
+   * Sign in with Apple where the page itself has to leave for it (the web app). Resolves
+   * with the address to go to; Apple's answer comes back to `redirectTo`, with a one-time
+   * code for `finishAppleSignIn`.
+   */
+  async startAppleSignIn(redirectTo: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+    try {
+      const client = await this.connect()
+      return { ok: true, url: await client.appleSignInUrl(redirectTo) }
+    } catch (error) {
+      return { ok: false, error: errorMessage(error, SIGN_IN_FAILED) }
+    }
+  }
+
+  async finishAppleSignIn(code: string): Promise<SyncResult> {
+    return attempt(async () => {
+      const client = await this.connect()
+      await this.signedIn(await client.exchangeCode(code))
+    }, SIGN_IN_FAILED)
+  }
+
+  /**
+   * Stop syncing on this device. Local notes are untouched and keep working, unless
+   * `removeNotes` takes them off this device too (the web app, whose browser may be
+   * shared). Any the server doesn't have are then gone: check `pendingCount` first.
+   */
+  async signOut({ removeNotes = false } = {}): Promise<void> {
     // Settings shows Off at once; a request still in flight finishes (or times out) after.
     const ending = this.end({ forget: true })
     this.message = null
     this.setEnded(null)
     this.emit()
     await ending
+    if (removeNotes) {
+      this.repo.forgetItems()
+      // Signing in again, to any account, downloads it from the start.
+      this.repo.deleteMeta(SYNCED_WITH)
+      this.repo.deleteMeta(CURSOR)
+    }
     await (await this.loaded())?.signOut().catch((error) => console.error('Sign out failed', error))
   }
 
-  async deleteAccount(): Promise<SyncResult> {
+  async deleteAccount(options?: { removeNotes?: boolean }): Promise<SyncResult> {
     const client = await this.loaded()
     if (!client || !this.account) return { ok: false, error: 'Sync is off.' }
     const result = await attempt(() => client.deleteAccount(), DELETE_FAILED)
     if (!result.ok) return result
     this.repo.deleteMeta(SYNCED_WITH)
     this.repo.deleteMeta(CURSOR)
-    await this.signOut()
+    await this.signOut(options)
     return result
   }
 
@@ -305,6 +341,8 @@ export class SyncService {
   }
 
   private async begin(account: Account): Promise<void> {
+    // Signing in before `start` leaves it nothing to resume.
+    this.started = true
     await this.end()
     const client = await this.connect()
     this.repo.setMeta(ACCOUNT, JSON.stringify(account))

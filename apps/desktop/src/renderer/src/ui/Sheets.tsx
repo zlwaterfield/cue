@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { reportIssueUrl } from '@shared/feedback'
 import { PRIVACY_URL, TERMS_URL } from '@shared/terms'
-import type { Settings, UpdateState } from '@shared/types'
+import type { Settings, ThemePreference, UpdateState } from '@shared/types'
 import lockupDark from '../assets/cue-lockup-on-dark.svg'
 import lockupLight from '../assets/cue-lockup-on-light.svg'
 import { backend, here, isDesktop } from '../data/backend'
@@ -156,6 +156,15 @@ function Segmented<T extends string | number | boolean>({
   )
 }
 
+export function Lockup({ theme }: { theme: ThemePreference }) {
+  return (
+    <picture className="about-lockup">
+      {theme === 'system' && <source srcSet={lockupDark} media="(prefers-color-scheme: dark)" />}
+      <img src={theme === 'dark' ? lockupDark : lockupLight} alt="cue" />
+    </picture>
+  )
+}
+
 export function AboutSheet() {
   const open = useStore(ui, (s) => s.overlay?.kind === 'about')
   const theme = useStore(ui, (s) => s.settings.theme)
@@ -163,10 +172,7 @@ export function AboutSheet() {
   return (
     <Sheet title="About Cue" bare>
       <div className="about">
-        <picture className="about-lockup">
-          {theme === 'system' && <source srcSet={lockupDark} media="(prefers-color-scheme: dark)" />}
-          <img src={theme === 'dark' ? lockupDark : lockupLight} alt="cue" />
-        </picture>
+        <Lockup theme={theme} />
         <div className="about-tagline">Every day is a page.</div>
         <div className="about-version">Version {__APP_VERSION__}</div>
         <p className="about-note">
@@ -215,11 +221,11 @@ function updateLine(state: UpdateState): string {
     case 'downloading':
       return `Downloading Cue ${state.version}…`
     case 'ready':
-      return `Cue ${state.version} installs when you quit.`
+      return isDesktop ? `Cue ${state.version} installs when you quit.` : 'A new version is ready.'
     case 'error':
       return state.message ?? 'Couldn’t check for updates.'
     default:
-      return 'Updates download by themselves and install when you quit.'
+      return isDesktop ? 'Updates download by themselves and install when you quit.' : 'You get the latest version each time Cue opens.'
   }
 }
 
@@ -397,7 +403,7 @@ function Settings({ opensOn }: { opensOn: SettingsCategory }) {
                   <div className="setting-actions">
                     {updates.status === 'ready' ? (
                       <button className="button" onClick={() => backend.updates.install()}>
-                        Restart to Update
+                        {isDesktop ? 'Restart to Update' : 'Reload to Update'}
                       </button>
                     ) : (
                       updates.available && (

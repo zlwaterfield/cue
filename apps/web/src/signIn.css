@@ -1,0 +1,109 @@
+.sign-in {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* Centered, but never off the top of a short window. */
+  justify-content: safe center;
+  gap: 14px;
+  padding: 32px 24px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.sign-in > * {
+  width: min(320px, 100%);
+  margin: 0;
+}
+
+.sign-in .about-lockup {
+  display: flex;
+  justify-content: center;
+}
+
+.sign-in .about-tagline {
+  margin-bottom: 14px;
+}
+
+.sign-in form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sign-in .field,
+.sign-in .button {
+  padding: 9px 12px;
+  font-size: 14px;
+}
+
+/* Phones zoom in on a field with smaller text. */
+@media (pointer: coarse) {
+  .sign-in .field {
+    font-size: 16px;
+  }
+}
+
+.sign-in .field.is-code {
+  flex: none;
+  text-align: center;
+}
+
+.sign-in .button.is-apple {
+  justify-content: center;
+}
+
+.sign-in .button-row {
+  justify-content: center;
+}
+
+.sign-in .button-row .button {
+  font-size: 12.5px;
+}
+
+.sign-in-help {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.sign-in-help.setting-notice {
+  color: var(--text);
+}
+
+.sign-in-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.sign-in-or::before,
+.sign-in-or::after {
+  content: '';
+  flex: 1;
+  border-top: 0.5px solid var(--line-strong);
+}
+
+.sign-in-link {
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--text);
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.sign-in-about {
+  font-size: 11.5px;
+  color: var(--text-3);
+  text-decoration: none;
+}
+
+.sign-in-about:hover {
+  color: var(--text);
+}

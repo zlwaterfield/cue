@@ -1613,14 +1613,23 @@ kbd.is-text {
 }
 
 @media (prefers-color-scheme: dark) {
-  .button.is-apple {
+  :root:not([data-theme='light']) .button.is-apple {
     color: #000;
     background: #fff;
   }
 
-  .button.is-apple:hover {
+  :root:not([data-theme='light']) .button.is-apple:hover {
     background: #e5e5ea;
   }
+}
+
+:root[data-theme='dark'] .button.is-apple {
+  color: #000;
+  background: #fff;
+}
+
+:root[data-theme='dark'] .button.is-apple:hover {
+  background: #e5e5ea;
 }
 
 .setting-split {
@@ -1755,6 +1764,13 @@ kbd.is-text {
 /* Only syncs that run past 1.2 s get here (Chrome.tsx holds quick ones back). */
 .sync-status.is-delayed {
   animation: sync-status-in 200ms ease both;
+}
+
+/* Narrower than the Mac's window goes: a phone's browser. The page says which day it is. */
+@media (max-width: 479px) {
+  .view-title {
+    display: none;
+  }
 }
 
 /* Narrow windows keep just the dot; the label is in the tooltip and aria-label. */

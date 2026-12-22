@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type FileChooser, type Page } from '@playwright/test'
-import { open, ready, saved, today } from './page'
+import { open, ready, saved, today, withoutServer } from './page'
 
-/** Where the web app differs from the Mac app it's made from: keys, files, light and dark. */
+/** Where the web app differs from the Mac app it's made from: keys, files, light and dark, new versions. */
+
+test.skip(...withoutServer)
 
 const settings = async (page: Page, category = 'General'): Promise<void> => {
   await page.keyboard.press('ControlOrMeta+,')
@@ -177,4 +179,45 @@ test('Markdown comes as a zip with a file for each day', async ({ page }) => {
   const contents = readFileSync(await zip.path(), 'utf8')
   expect(contents).toMatch(/\d{4}\/\d{4}-\d\d-\d\d\.md/)
   expect(contents).toContain('- line one ✓')
+})
+
+test('says when the site has a newer version, and reloads into it', async ({ page }) => {
+  await page.clock.install()
+  await open(page)
+  await page.keyboard.type('line one')
+  await saved(page).toBe(1)
+  const toast = page.getByRole('status')
+  const check = async () => {
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.keyboard.type('check for updates')
+    await page.keyboard.press('Enter')
+  }
+  await check()
+  await expect(toast).toContainText('is the latest version')
+
+  // Nobody asked: it looks when the page is come back to, if it has been a while.
+  await page.route('**/version.json', (route) => route.fulfill({ json: { version: '9.9.9 (abcdef0)' } }))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.clock.runFor(1000)
+  await expect(page.getByText('A new version of Cue is ready.')).toHaveCount(0)
+  await page.clock.fastForward(11 * 60_000)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(toast).toContainText('A new version of Cue is ready.')
+  const reloaded = page.waitForEvent('load')
+  await toast.getByRole('button', { name: 'Reload' }).click()
+  await reloaded
+  await ready(page)
+  expect(await today(page)).toEqual(['line one'])
+})
+
+test('a page older than its database asks to be reloaded', async ({ page }) => {
+  // As if a newer Cue had upgraded it since this page was served.
+  await page.route('**/assets/worker-*.js', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.text()).replace('PRAGMA foreign_keys = ON;', 'PRAGMA foreign_keys = ON; PRAGMA user_version = 99;')
+    await route.fulfill({ response, body })
+  })
+  await page.goto('/')
+  await expect(page.getByRole('status')).toContainText('There’s a newer version of Cue')
+  await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible()
 })

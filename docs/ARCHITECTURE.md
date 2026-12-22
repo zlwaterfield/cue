@@ -20,7 +20,7 @@ live elsewhere: [SYNC.md](SYNC.md) for sync, [MCP.md](MCP.md) for the assistant 
 | `site/` | usecue.today: static HTML, the OAuth consent page, and the `/mcp` proxy (`site/vercel.json`). |
 | `brand/` | Brand kit: tokens (`brand/tokens/tokens.json`, `tokens.css`, `contrast.md`), icon, store art, video. |
 | `docs/` | This page, [SYNC.md](SYNC.md), [MCP.md](MCP.md), [ACCEPTANCE.md](ACCEPTANCE.md). |
-| `.github/workflows/ci.yml` | CI: both apps' typecheck and the Mac app's unit tests. |
+| `.github/workflows/ci.yml` | CI: every app's typecheck, the Mac app's unit tests and the web app's browser tests. |
 
 The root `package.json` has no dependencies. Its scripts forward to `apps/desktop`
 (`pnpm test` is `pnpm -C apps/desktop test`). Each app installs on its own.
@@ -42,7 +42,8 @@ The root `package.json` has no dependencies. Its scripts forward to `apps/deskto
                │ narrow, typed IPC (src/preload/index.ts → window.cue,
                │ the CueBridge in core/types.ts)
 ┌──────────────┴──────────── Renderer, React (src/renderer/src) ─────────┐
-│  main.tsx            boot: controller.init, render, focus, ready       │
+│  boot.tsx            boot: controller.init, render, focus, ready       │
+│  main.tsx            runs boot (the web app does once you're signed in)│
 │  App.tsx             the week, day or notes column and the overlays    │
 │  data/backend.ts     window.cue, or an in-memory stand-in in a browser │
 │  store/items.ts      the ItemStore instance (core/itemStore.ts)        │
@@ -155,7 +156,7 @@ lifecycle on the phone ([apps/mobile/README.md](../apps/mobile/README.md)).
    `new Repository(db)`. It builds `SyncService`, `LinkPreviews` and `UpdateService`,
    none of which touch the network yet. Then `registerIpc()`, `buildMenu(...)` and
    `createWindow()`.
-2. `src/renderer/src/main.tsx` `boot()`: `controller.init()` reads settings
+2. `src/renderer/src/boot.tsx` `boot()`: `controller.init()` reads settings
    (`settings:get`) and runs `itemStore.ensureLoaded` for the visible days and yesterday.
    `ensureLoaded` calls `backend.loadDates`, which goes `items:load` → `repo.loadDates`.
    Then `loadNotes()` (`notes/model.ts`) loads scratch and every starred note the same way.

@@ -74,6 +74,8 @@ export function withTimeout(fetcher: typeof fetch): typeof fetch {
     let timer = setTimeout(() => abort(timeoutError()), auth ? AUTH_TIMEOUT : REQUEST_TIMEOUT + upload / MIN_BYTES_PER_MS)
     try {
       const response = await Promise.race([fetcher(input, { ...init, signal: controller.signal }), aborted])
+      // A redirect a page asked not to follow: no body, and a status that can't be copied.
+      if (response.type === 'opaqueredirect') return response
       if (!auth) {
         clearTimeout(timer)
         const download = Number(response.headers.get('content-length')) || 0
@@ -153,6 +155,8 @@ export class SupabaseSync implements SyncTransport {
    * to the sync server, which sends the browser on to `redirectTo` with a one-time code
    * for `exchangeCode`. The server is asked for Apple's address here rather than in the
    * browser, so a server without Sign in with Apple says so in Cue, not in a browser tab.
+   * A page may see that the server would redirect but not where to, so the web app goes
+   * through the server's own address.
    */
   async appleSignInUrl(redirectTo: string): Promise<string> {
     const { data, error } = await this.client.auth.signInWithOAuth({ provider: 'apple', options: { redirectTo, scopes: 'name email' } })
@@ -163,6 +167,7 @@ export class SupabaseSync implements SyncTransport {
     } catch (failure) {
       throw friendlyAuthError({ message: String(failure), status: 0 }, 'apple')
     }
+    if (response.type === 'opaqueredirect') return data.url
     const apple = response.headers.get('location')
     if (response.status >= 300 && response.status < 400 && apple) return apple
     const body = (await response.json().catch(() => ({}))) as { error_code?: string; msg?: string }

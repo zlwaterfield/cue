@@ -8,6 +8,14 @@ const mac = JSON.parse(readFileSync(resolve(import.meta.dirname, '../desktop/pac
 const commit = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7)
 const version = commit ? `${mac.version} (${commit})` : mac.version
 
+/** Says which version the site is at, for pages that have been open a while (`src/updates.ts`). */
+const versionFile: Plugin = {
+  name: 'version-file',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version }) })
+  }
+}
+
 /**
  * `vite preview`, and so the tests, answers with the headers in vercel.json, naming this
  * build's sync server in place of Cue's. The worker is the only part that may reach it: a
@@ -39,6 +47,10 @@ export default defineConfig(({ mode }) => {
   // The sync server is optional, and set as for the Mac app: CUE_SUPABASE_URL and
   // CUE_SUPABASE_KEY in the environment or in .env.<mode>.local (docs/SYNC.md).
   const env = { ...loadEnv(mode, import.meta.dirname, 'CUE_'), ...process.env }
+  // Without a server Cue asks for no account, and keeps notes only in the browser.
+  if (process.env.VERCEL && !(env.CUE_SUPABASE_URL && env.CUE_SUPABASE_KEY)) {
+    throw new Error('Set CUE_SUPABASE_URL and CUE_SUPABASE_KEY for this environment in Vercel.')
+  }
   return {
     resolve: {
       alias: {
@@ -49,7 +61,7 @@ export default defineConfig(({ mode }) => {
       // ones installed for this app, as in the Mac app's and the iPhone app's configs.
       dedupe: ['react', 'react-dom', '@supabase/supabase-js', 'fractional-indexing']
     },
-    plugins: [react(), vercelHeaders(env.CUE_SUPABASE_URL ?? '')],
+    plugins: [react(), versionFile, vercelHeaders(env.CUE_SUPABASE_URL ?? '')],
     define: {
       __APP_VERSION__: JSON.stringify(version),
       __CUE_SUPABASE_URL__: JSON.stringify(env.CUE_SUPABASE_URL ?? ''),

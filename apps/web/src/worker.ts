@@ -1,8 +1,9 @@
 import { collectLinks, filterLinks } from '@shared/linkList'
 import { backupJSON, markdownFiles, parseBackup } from '@shared/portability'
 import { Repository, sameContent } from '@shared/repository'
+import { NewerDatabaseError, type SqlDatabase } from '@shared/sqlite'
 import { SyncService } from '@shared/sync/service'
-import type { Account } from '@shared/sync/supabase'
+import { SupabaseSync, type Account } from '@shared/sync/supabase'
 import type { Item } from '@shared/types'
 import { zip } from '@shared/zip'
 import { openDatabase } from './db'
@@ -23,12 +24,15 @@ type Handlers = {
 
 const send = (message: Message): void => self.postMessage(message)
 
-function serve(repo: Repository): Handlers {
+function serve(db: SqlDatabase): Handlers {
+  const repo = new Repository(db)
   let answerJoin: (answer: JoinAnswer) => void = () => {}
+
+  const countLines = (): number => repo.allItems().filter((item) => item.text.trim()).length
 
   /** Lines written before signing in may be anyone's, or only a try-out, so ask about them. */
   const confirmJoin = async ({ email }: Account): Promise<boolean> => {
-    const lines = repo.allItems().filter((item) => item.text.trim()).length
+    const lines = countLines()
     if (!lines) return true
     const answer = await new Promise<JoinAnswer>((resolve) => {
       answerJoin = resolve
@@ -42,9 +46,15 @@ function serve(repo: Repository): Handlers {
     config: __CUE_SUPABASE_URL__ && __CUE_SUPABASE_KEY__ ? { url: __CUE_SUPABASE_URL__, key: __CUE_SUPABASE_KEY__ } : null,
     here: 'in this browser',
     confirmJoin,
+    // Part of this file, not a chunk loaded when it's first needed: by then a newer version
+    // may have replaced it on the server.
+    connect: async (config, store) => new SupabaseSync(config, store),
     onState: (state) => send({ type: 'sync', state }),
     onRemoteChanges: (items) => send({ type: 'items', items })
   })
+
+  /** Deleted rows stay readable in the file until something overwrites them, so rewrite it. */
+  const scrub = (): void => db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);')
 
   return {
     loadDates: (dates) => repo.loadDates(dates),
@@ -81,15 +91,31 @@ function serve(repo: Repository): Handlers {
       }
     },
 
+    account: () => {
+      const signedIn = !!sync.signedInAs()
+      const state = sync.state()
+      // Counting reads every line, so only for the sign-in page: opening Cue shouldn't wait for it.
+      return { signedIn, sync: state, lines: state.available && !signedIn ? countLines() : 0 }
+    },
+    unsent: () => repo.pendingCount(),
     syncState: () => sync.state(),
     startSync: () => sync.start(),
     resumeSync: () => sync.resume(),
     pushNow: () => (sync.hasUnsentChanges() ? sync.flush(PUSH_WAIT) : undefined),
     sendCode: (email) => sync.sendCode(email),
     verifyCode: (email, code) => sync.verifyCode(email, code),
+    startAppleSignIn: (redirectTo) => sync.startAppleSignIn(redirectTo),
+    finishAppleSignIn: (code) => sync.finishAppleSignIn(code),
     syncNow: () => sync.syncNow(),
-    signOut: () => sync.signOut(),
-    deleteAccount: () => sync.deleteAccount(),
+    signOut: async () => {
+      await sync.signOut({ removeNotes: true })
+      scrub()
+    },
+    deleteAccount: async () => {
+      const result = await sync.deleteAccount({ removeNotes: true })
+      if (result.ok) scrub()
+      return result
+    },
     answerJoin: (answer) => answerJoin(answer)
   }
 }
@@ -112,12 +138,12 @@ async function open(): Promise<Handlers> {
       void navigator.locks.request('cue-storage', hold)
     })
   })
-  return serve(new Repository(await openDatabase()))
+  return serve(await openDatabase())
 }
 
 opening.then(
   () => send({ type: 'open' }),
-  (error) => send({ type: 'failed', message: String(error) })
+  (error) => send({ type: 'failed', message: String(error), outdated: error instanceof NewerDatabaseError })
 )
 
 self.onmessage = async ({ data: { id, method, args } }: MessageEvent<Request>) => {

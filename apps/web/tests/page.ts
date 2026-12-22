@@ -1,4 +1,8 @@
 import { expect, type Page } from '@playwright/test'
+import { syncServer } from '../../desktop/tests/syncServer'
+
+/** For `test.skip`: with a sync server Cue opens on the sign-in page, which `sync.spec.ts` covers. */
+export const withoutServer: [boolean, string] = [!!syncServer, 'Needs a build without a sync server']
 
 /** Cue is up, with the caret on today's blank line. */
 export const ready = (page: Page) => page.waitForFunction(() => document.activeElement?.getAttribute('data-editable-id')?.startsWith('ghost:'))

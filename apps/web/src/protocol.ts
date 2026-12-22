@@ -1,6 +1,14 @@
 import type { LinkResults } from '@shared/linkList'
 import type { CueBridge, Item, SyncResult, SyncState } from '@shared/types'
 
+/** What the page needs to know before it opens Cue. */
+export interface AccountState {
+  signedIn: boolean
+  sync: SyncState
+  /** Lines in this browser, whoever wrote them. Only counted for the sign-in page. */
+  lines: number
+}
+
 /**
  * What the page and the worker say to each other: the browser's version of the Mac app's IPC
  * (`apps/desktop/src/preload/index.ts`).
@@ -28,6 +36,9 @@ export interface WorkerApi
   /** Save what an earlier page left behind, except where the stored line is newer. */
   recover(unsaved: Unsaved[]): Promise<void>
 
+  account(): Promise<AccountState>
+  /** Changes the server doesn't have, signed in or not. */
+  unsent(): Promise<number>
   syncState(): Promise<SyncState>
   /** The first screen is up: carry on syncing if this browser was signed in. */
   startSync(): Promise<void>
@@ -37,7 +48,10 @@ export interface WorkerApi
   pushNow(): Promise<void>
   sendCode(email: string): Promise<SyncResult>
   verifyCode(email: string, code: string): Promise<SyncResult>
+  startAppleSignIn(redirectTo: string): Promise<{ ok: true; url: string } | { ok: false; error: string }>
+  finishAppleSignIn(code: string): Promise<SyncResult>
   syncNow(): Promise<SyncResult>
+  /** These two take the notes off this browser as well. */
   signOut(): Promise<void>
   deleteAccount(): Promise<SyncResult>
   /** The answer to a `join` message. */
@@ -59,8 +73,11 @@ export type Message =
   /** Another tab has the database. This one opens as soon as that tab closes. */
   | { type: 'waiting' }
   | { type: 'open' }
-  /** The database can't be opened here. `message` is the browser's own, for the console. */
-  | { type: 'failed'; message: string }
+  /**
+   * The database can't be opened here, or (`outdated`) not by this version of Cue.
+   * `message` is for the console.
+   */
+  | { type: 'failed'; message: string; outdated: boolean }
   | { type: 'result'; id: number; value: unknown }
   | { type: 'error'; id: number; message: string }
   | { type: 'sync'; state: SyncState }

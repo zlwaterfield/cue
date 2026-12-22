@@ -4,9 +4,11 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, expect, test, type Page } from '@playwright/test'
-import { open, ready, saved, today } from './page'
+import { open, ready, saved, today, withoutServer } from './page'
 
 /** Whether what you write survives the ways a browser takes a page away. */
+
+test.skip(...withoutServer)
 
 const unsavedKeys = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cue:unsaved:')).length)
 
@@ -52,7 +54,7 @@ test('recovers edits the worker never got', async ({ page }) => {
 test('a leftover older than the stored line doesn’t replace it', async ({ page }) => {
   await open(page)
   await page.keyboard.type('line new')
-  await saved(page).toBe(1)
+  await expect.poll(() => page.evaluate(() => window.cue!.search('line new').then((found) => found.length))).toBe(1)
   await page.evaluate(async () => {
     const [{ id, date }] = await window.cue!.search('line')
     const item = (await window.cue!.loadDates([date])).find((i) => i.id === id)!
@@ -67,7 +69,8 @@ test('a leftover older than the stored line doesn’t replace it', async ({ page
 test('a leftover replaces what the same page had sent before it, however late that was stored', async ({ page }) => {
   await open(page)
   await page.keyboard.type('line ha')
-  await saved(page).toBe(1)
+  // All of it, not just the first save: one still on its way would be newer than the leftover.
+  await expect.poll(() => page.evaluate(() => window.cue!.search('line ha').then((found) => found.length))).toBe(1)
   await page.evaluate(async () => {
     const [{ id, date }] = await window.cue!.search('line')
     const item = (await window.cue!.loadDates([date])).find((i) => i.id === id)!
