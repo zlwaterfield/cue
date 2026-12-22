@@ -156,13 +156,15 @@ lifecycle on the phone ([apps/mobile/README.md](../apps/mobile/README.md)).
    `new Repository(db)`. It builds `SyncService`, `LinkPreviews` and `UpdateService`,
    none of which touch the network yet. Then `registerIpc()`, `buildMenu(...)` and
    `createWindow()`.
-2. `src/renderer/src/boot.tsx` `boot()`: `controller.init()` reads settings
-   (`settings:get`) and runs `itemStore.ensureLoaded` for the visible days and yesterday.
-   `ensureLoaded` calls `backend.loadDates`, which goes `items:load` → `repo.loadDates`.
-   Then `loadNotes()` (`notes/model.ts`) loads scratch and every starred note the same way.
+2. `src/renderer/src/boot.tsx` `boot()`: `controller.init()` asks for three things at once:
+   settings (`settings:get`), the week's days and yesterday (`itemStore.ensureLoaded`, for
+   either day a week can start on), and scratch and every starred note (`loadNotes()`,
+   `notes/model.ts`). `ensureLoaded` calls `backend.loadDates`, which goes `items:load` →
+   `repo.loadDates`.
    `init` also wires the window listeners, `backend.onCommand` and
    `backend.onItemsChanged`. Then `boot` calls `initSync()` and `initUpdates()`, renders
-   `<App />`, and calls `controller.focusDefault()` and `backend.markInteractive()`.
+   `<App />`, and calls `controller.focusDefault()` and `backend.markInteractive()`. The
+   first frame draws only the days that fill the window; the rest follow straight after.
 3. `app:interactive` in main starts `sync.start()`, `updates.start()` and, later, the
    Links list's background fill, so none of them compete with launch.
 4. Moving to another day goes through `controller.navigate(view)`: `itemStore.ensureLoaded`

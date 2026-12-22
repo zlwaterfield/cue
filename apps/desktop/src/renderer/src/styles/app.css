@@ -773,6 +773,15 @@ button:focus-visible {
   cursor: grab;
 }
 
+/* Its six dots. Drawn here because every line has a handle, and an SVG in each one is most of
+   the page's elements. */
+.handle::before {
+  content: '';
+  width: 8px;
+  height: 12px;
+  background: radial-gradient(circle, currentColor 0.9px, transparent 1.4px) 0 0 / 4px 4px;
+}
+
 .row:hover .handle {
   opacity: 1;
 }
