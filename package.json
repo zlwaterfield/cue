@@ -24,7 +24,8 @@
     "screenshots": "pnpm -C apps/desktop screenshots",
     "og-video": "pnpm -C apps/desktop og-video",
     "x-carousel": "pnpm -C apps/desktop x-carousel",
-    "video": "pnpm -C apps/desktop video"
+    "video": "pnpm -C apps/desktop video",
+    "trailer": "node brand/trailer/render.mjs"
   },
   "engines": {
     "node": ">=24"
