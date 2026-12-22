@@ -139,6 +139,20 @@ test('without an account it warns first, keeps saying so, and contacts nothing',
   await context.close()
 })
 
+test('a browser that can’t be asked to keep the notes still opens without an account', async ({ browser }) => {
+  const context = await browser.newContext()
+  await context.addInitScript(() => Reflect.deleteProperty(StorageManager.prototype, 'persist'))
+  const page = await context.newPage()
+  await page.goto('/')
+  await withoutAccount(page).click()
+  await withoutAccount(page).click()
+  await ready(page)
+  // The next visit asks again, and mustn't stop there either.
+  await page.reload()
+  await ready(page)
+  await context.close()
+})
+
 test('signing in later keeps what was written, and signing out asks for an account again', async ({ browser }) => {
   const email = testEmail('later')
   const other = await device(browser, email)

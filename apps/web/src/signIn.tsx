@@ -40,9 +40,12 @@ export async function signIn(bridge: WebBridge): Promise<void> {
   root.unmount()
 }
 
-/** Ask the browser not to clear Cue's storage on its own. It may refuse, so nothing relies on it. */
+/**
+ * Ask the browser not to clear Cue's storage on its own. It may refuse, or be too old to ask, so
+ * nothing relies on it.
+ */
 function keepStorage(): void {
-  void navigator.storage.persist().catch(() => {})
+  void navigator.storage?.persist?.().catch(() => {})
 }
 
 /** What Apple's page came back with, taken out of the address so a reload doesn't try it again. */
