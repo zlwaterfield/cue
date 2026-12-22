@@ -39,8 +39,9 @@ in two versions, and the `theme-color` metas, follow the choice too.
 > it applies rewrites, so a page at `site/mcp/index.html` would shadow the endpoint and every
 > connected assistant would start getting HTML.
 
-Two links on the downloads page point outside the repo: the Mac button downloads the DMG from
-the current GitHub release, and the iPhone button goes to the App Store. Releases carry their
+Three links on the downloads page point outside the site: the Mac button downloads the DMG from
+the current GitHub release, the iPhone button goes to the App Store, and the web button opens
+[app.usecue.today](https://app.usecue.today/), which is `apps/web`. Releases carry their
 version in the file name, so the Mac link (and the JSON-LD and `llms-full.txt` beside it) needs
 updating with each one.
 

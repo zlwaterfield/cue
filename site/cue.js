@@ -9,6 +9,7 @@ window.cue = (() => {
   const KEY = 'cue-theme'
   const DARK_MEDIA = '(prefers-color-scheme: dark)'
   const GITHUB = 'https://github.com/zlwaterfield/cue'
+  const WEB = 'https://app.usecue.today/'
   const APPLE = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
   const MOD = APPLE ? '⌘' : 'Ctrl+'
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -118,6 +119,7 @@ window.cue = (() => {
     return [
       { label: 'Go to today’s page', href: '/' },
       { label: 'Download Cue', href: '/download' },
+      { label: 'Open the web app', href: WEB },
       { label: 'Connect an assistant', href: '/assistants' },
       { label: 'Go to GitHub', href: GITHUB },
       ...sections(),

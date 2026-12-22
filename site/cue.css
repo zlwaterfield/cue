@@ -102,6 +102,8 @@ kbd.pressed { background: var(--text); color: var(--bg); transform: translateY(1
   .palette-trigger kbd { display: none; }
   .palette-trigger .glyph { display: block; }
 }
+/* Or for a fourth link: the pages have buttons for it, and so does the palette. */
+@media (max-width: 480px) { nav .links .web { display: none; } }
 @media (max-width: 380px) { nav .links { gap: 10px; } }
 
 .toast { position: fixed; z-index: 30; left: 50%; bottom: 28px; padding: 10px 16px; border-radius: 12px;

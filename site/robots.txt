@@ -1,4 +1,4 @@
-# Cue — daily notes and to-dos for Mac and iPhone.
+# Cue — daily notes and to-dos for Mac, iPhone and the web.
 # https://www.usecue.today
 
 # Everything on this site is public writing about a free, open-source app.

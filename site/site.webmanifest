@@ -22,6 +22,6 @@
   "theme_color": "#FAFAFB",
   "background_color": "#FAFAFB",
   "display": "standalone",
-  "description": "Daily notes and to-dos for Mac and iPhone. Free, open source, works offline, no tracking.",
+  "description": "Daily notes and to-dos for Mac, iPhone and the web. Free, open source, no tracking.",
   "start_url": "/"
 }
