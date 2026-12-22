@@ -167,4 +167,5 @@ class MemoryBackend implements Backend {
 const bridge = typeof window !== 'undefined' ? window.cue : undefined
 
 export const backend: Backend = bridge ?? new MemoryBackend()
-export const isDesktop = !!bridge
+/** The web app (`apps/web`) provides a bridge too, without the desktop's files and dialogs. */
+export const isDesktop = !!bridge && bridge.platform !== 'web'

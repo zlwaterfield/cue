@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "types": ["node", "vite/client"],
+    "paths": {
+      "@shared/*": ["../../core/*"],
+      "@renderer/*": ["../desktop/src/renderer/src/*"],
+      // The core and the renderer are outside this folder. Point the packages they import at
+      // the ones installed here, so this checks without the Mac app being installed.
+      "@supabase/supabase-js": ["./node_modules/@supabase/supabase-js"],
+      "fractional-indexing": ["./node_modules/fractional-indexing"],
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
+      "react-dom": ["./node_modules/@types/react-dom"],
+      "react-dom/*": ["./node_modules/@types/react-dom/*"]
+    }
+  },
+  "include": ["src", "tests", "../desktop/src/renderer/src/env.d.ts", "vite.config.mts", "playwright.config.ts"]
+}
