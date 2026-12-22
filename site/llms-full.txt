@@ -1,6 +1,6 @@
 # Cue — every day is a page
 
-Daily notes and to-dos for Mac and iPhone. Fast, quiet and keyboard-first. Free, open
+Daily notes and to-dos for Mac, iPhone and the web. Fast, quiet and keyboard-first. Free, open
 source, and no tracking.
 
 > This file is the website’s own writing in plain text, for anyone — person or assistant —
@@ -9,6 +9,7 @@ source, and no tracking.
 > https://www.usecue.today/privacy are the only versions that count.
 
 Site: https://www.usecue.today
+Web app: https://app.usecue.today/
 Source: https://github.com/zlwaterfield/cue
 Made by Zach Waterfield, Toronto, Canada. A personal project, used every day since
 October 17, 2026.
@@ -17,7 +18,7 @@ October 17, 2026.
 
 # Home — https://www.usecue.today/
 
-**Every day is a page.** Daily notes and to-dos for Mac and iPhone. Fast, quiet and
+**Every day is a page.** Daily notes and to-dos for Mac, iPhone and the web. Fast, quiet and
 keyboard-first.
 
 ## Why I built it
@@ -41,19 +42,20 @@ like “move to fri”. The mouse still works.
 **Fast, and measured.** Ready to type 240 ms after launch, even with five years of notes. A
 keystroke renders in 1.5 ms. Every number has a budget and a test.
 
-**On your Mac and your iPhone.** Saved as you type, with no telemetry, and the Mac exports
-to Markdown or JSON any time. Neither app needs an account; turn on sync and the same
-notes are on both. Free, both ways.
+**On your Mac, your iPhone and the web.** Saved as you type, with no telemetry, and exports to
+Markdown or JSON any time. The Mac and iPhone apps need no account; sign in, and the same
+notes are on both and on the web. All of it free.
 
 Cue stays small on purpose: no reminders, recurring tasks, collaboration or AI in the app.
 
 ## Where it’s at
 
 It’s 1.0, and it’s free. Cue is my daily driver on my Mac and my iPhone, and it runs
-without any issues. The Mac app is a free download that works offline with no account, and
-the iPhone app is on the App Store.
+without any issues. The Mac app is a free download that works offline with no account, the
+iPhone app is on the App Store, and there’s a web app for any other computer:
+https://app.usecue.today/
 
-Want the same notes on both? Sign in with Apple or your email and they sync, free as well.
+Want the same notes on all of them? Sign in with Apple or your email and they sync, free as well.
 That’s the only part with a server in it: a Postgres database at Supabase, and the MCP
 endpoint, and nothing else. No tracking either way, and the code is open if you’d rather
 build it yourself.
@@ -62,7 +64,7 @@ build it yourself.
 
 # Download — https://www.usecue.today/download
 
-Free on your Mac and iPhone, with no account. Turn on sync whenever you like.
+Free on your Mac, your iPhone and the web. Turn on sync whenever you like.
 
 ## Cue for Mac
 
@@ -76,20 +78,27 @@ Today’s page in your pocket, on its own or synced with your Mac. The same core
 app, built for touch. Free, no account needed, and on the App Store:
 https://apps.apple.com/us/app/cue-daily-notes/id6824752126
 
+## Cue on the web
+
+The Mac app’s editor in your browser, on any computer, with nothing to install. Sign in to keep
+your notes: without an account they might not be saved, because browsers can delete them.
+https://app.usecue.today/
+
 ## Accounts and privacy
 
-**No account needed.** Each app is complete on its own. Your notes live on your Mac or
-iPhone, and without an account nothing you write ever leaves it.
+**No account needed.** The Mac and iPhone apps are complete on their own. Your notes live on
+your Mac or iPhone, and without an account nothing you write ever leaves it.
 
-**An account for sync.** To have the same notes on your Mac and iPhone, turn on sync on both
-and sign in with Apple or your email. The notes already on each one come along.
+**An account for sync.** To have the same notes on your Mac, your iPhone and the web, sign in on
+each with Apple or your email. The notes already there come along. On the web an account also
+keeps them safe: without one they’re only in that browser, which can delete them.
 
-**No tracking.** Cue doesn’t know how you use it: nothing in either app reports back. Your
+**No tracking.** Cue doesn’t know how you use it: nothing in any of the apps reports back. Your
 notes are only ever used to sync them between your devices, and nothing about you is sold.
 
-**Yours to take, or delete.** Export everything from the Mac, as Markdown or JSON, any
-time. Turning sync off keeps every note on your Mac or iPhone, and deleting your account
-in Settings deletes it from the server.
+**Yours to take, or delete.** Export everything, as Markdown or JSON, any time. Turning sync off
+keeps every note on your Mac or iPhone, signing out on the web removes them from that browser,
+and deleting your account in Settings deletes it from the server.
 
 Cue is open source, so you can read exactly what it does, build it yourself or run your own
 sync server. It’s all on GitHub: https://github.com/zlwaterfield/cue
@@ -102,12 +111,13 @@ sync server. It’s all on GitHub: https://github.com/zlwaterfield/cue
 to-do or summarize your week. Instead it speaks MCP, the protocol assistants use to reach
 tools, so the assistant you already talk to can work on your days the way another device
 would. An edit it makes goes through the same sync everything else does and shows up on your
-Mac and iPhone about a second later. It’s free, like the rest of Cue.
+Mac, your iPhone and the web about a second later. It’s free, like the rest of Cue.
 
 Connecting one:
 
-1. Turn on sync in Cue’s Settings, on the Mac or the iPhone. An assistant works with your
-   account rather than your computer, so this is the one part that needs one.
+1. Turn on sync in Cue’s Settings, on the Mac or the iPhone, or sign in to the web app. An
+   assistant works with your account rather than your computer, so this is the one part that
+   needs one.
 2. Add a custom connector in Claude, ChatGPT or whatever you use, with the URL
    https://www.usecue.today/mcp (keep the www).
 3. Sign in and press Allow. The assistant sends you to Cue’s own consent page, which signs you
@@ -140,18 +150,25 @@ https://github.com/zlwaterfield/cue/blob/main/docs/MCP.md
 Sync is free too. It’s a personal project, not a business, and I don’t plan to charge for it.
 
 **Is it open source?** Yes, MIT licensed, the whole thing: the Mac app, the iPhone app, the
-sync server and this website. https://github.com/zlwaterfield/cue
+web app, the sync server and this website. https://github.com/zlwaterfield/cue
 
-**Does it work offline?** Completely. Both apps keep your notes on the device and need no
-network at all. Without sync, the only thing the Mac app does online is ask GitHub, every few
-hours, whether there's a newer version of Cue.
+**Does it work offline?** On the Mac and iPhone, completely. Both apps keep your notes on the
+device and need no network at all. Without sync, the only thing the Mac app does online is ask
+GitHub, every few hours, whether there's a newer version of Cue. On the web, a page that’s
+already open keeps working, but opening it takes a connection.
 
 **Where are my notes stored?** On the Mac, in one SQLite file at
 `~/Library/Application Support/Cue/cue.sqlite`, with a daily snapshot kept for 14 days. On
-the iPhone, in the app’s own SQLite database. With sync on, also in a Postgres database at
+the iPhone, in the app’s own SQLite database. On the web, in your account, with a copy in that
+browser; without an account, only in that browser. With sync on, also in a Postgres database at
 Supabase.
 
-**Do I need an account?** Only to sync between devices. Both apps work fully without one.
+**Do I need an account?** On the Mac and iPhone, only to sync between devices. Both apps work
+fully without one. On the web you can start without one, but your notes might not be saved:
+they’re only in that browser, and browsers can delete them. Sign in to keep them.
+
+**Is there a Windows or Linux app?** Not one to install, but the web app runs in a browser on
+either. It’s the Mac app’s editor, with Ctrl in place of ⌘. https://app.usecue.today/
 
 **Does Cue track me?** No. No analytics, no telemetry, no crash reporting, no ads, and no
 cookies on this website. Nothing is sold or shared.
@@ -164,7 +181,8 @@ your days, add to-dos, check them off and move them, and what it does syncs to y
 like any other edit. It can’t delete anything. There is still no AI inside the app itself.
 
 **What servers does Cue use?** With sync off, none of Cue's: the Mac app only asks GitHub,
-every few hours, whether there's a newer version. With it on, two: a Postgres database
+every few hours, whether there's a newer version. The web app loads from app.usecue.today, but
+without an account your notes never leave the browser. With sync on, two: a Postgres database
 at Supabase that holds your notes, where row-level security means an account can only ever read
 its own rows, and the MCP endpoint an assistant talks to. There is nothing else — no analytics
 service, no ad network, no third party.
@@ -172,7 +190,7 @@ service, no ad network, no third party.
 **How fast is it?** Ready to type 240 ms after launch with five years of notes (36,543
 items). A keystroke to a rendered frame is 1.5 ms, p95 3.7 ms. Searching all 36,543 items
 takes 0.5 ms. Every number is checked against a budget by `pnpm bench`, on the real packaged
-app.
+Mac app.
 
 **Can I keep a note that isn’t about a day?** A little. Beside the days there’s one scratch
 page, for something you’ll paste, edit and probably throw away, and a few starred notes you

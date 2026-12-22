@@ -4,7 +4,7 @@
 </picture>
 
 <p align="center">
-  <strong>Daily notes and to-dos for Mac and iPhone.</strong><br>
+  <strong>Daily notes and to-dos for Mac, iPhone and the web.</strong><br>
   Fast, quiet and keyboard-first.
 </p>
 
@@ -73,6 +73,9 @@ offline and never interrupts typing.
 your days, add to-dos, check them off and move them, from wherever you're chatting. Nothing it
 can call deletes anything. See [usecue.today/assistants](https://www.usecue.today/assistants)
 and [docs/MCP.md](docs/MCP.md).
+
+**Web.** The Mac app's editor in a browser, at [app.usecue.today](https://app.usecue.today/). Sign in to keep
+your notes: without an account they're only in that browser, which can delete them.
 
 **iPhone.** The same core as the Mac, built for touch: tap a bullet to make it a to-do, tap a
 box to check it, swipe to complete or send to tomorrow, and long-press to drag. Like the
@@ -148,8 +151,8 @@ pnpm bench --check    # exits non-zero if anything misses its budget
 
 Download Cue from [usecue.today/download](https://www.usecue.today/download): the Mac app for
 Apple silicon, signed and notarized, and the iPhone app on the App Store. Both are free and work
-offline with no account. Syncing them together needs an account (Sign in with Apple, or an
-emailed code), and that’s free as well.
+offline with no account. On any other computer, open the [web app](https://app.usecue.today/). Syncing
+them together needs an account (Sign in with Apple, or an emailed code), and that’s free as well.
 
 The Mac app keeps itself up to date: it downloads a new version in the background and
 installs it the next time you quit, or straight away from Settings ▸ About. Check for

@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Download Cue — free daily notes for Mac and iPhone</title>
-<meta name="description" content="Download Cue for Mac and get the iPhone app on the App Store. Free, open source, works offline with no account, and no tracking.">
+<title>Download Cue — free daily notes for Mac, iPhone and the web</title>
+<meta name="description" content="Download Cue for Mac, get the iPhone app on the App Store, or open it in your browser. Free, open source, and no tracking.">
 <meta property="og:title" content="Download Cue">
-<meta property="og:description" content="Cue for Mac and the iPhone app on the App Store. Free, open source, works offline with no account, and no tracking.">
+<meta property="og:description" content="Cue for Mac, for iPhone on the App Store, and in your browser. Free, open source, and no tracking.">
 <link rel="canonical" href="https://www.usecue.today/download">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta property="og:type" content="website">
@@ -44,14 +44,14 @@ header { text-align: center; padding: 64px 0 48px; }
 h1 { font-size: clamp(46px, 7.4vw, 72px); line-height: 1.02; margin: 26px 0 22px; text-wrap: balance; }
 .lede { max-width: 560px; margin: 0 auto; font-size: 20px; color: var(--text-2); text-wrap: balance; }
 
-.apps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; max-width: 760px; margin: 0 auto 72px; }
-.app { display: flex; flex-direction: column; align-items: flex-start; padding: 28px;
+.apps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin: 0 auto 72px; }
+.app { display: flex; flex-direction: column; align-items: flex-start; padding: 24px;
   border: 1px solid var(--line); border-radius: 18px; background: var(--bg-subtle); }
 .app .glyph { width: 36px; height: 36px; color: var(--text); margin-bottom: 20px; }
 .app h2 { font-size: 30px; line-height: 1.1; margin: 0 0 8px; }
 .app p { color: var(--text-2); font-size: 16px; }
 .app .meta { margin-top: 4px; font-size: 14px; color: var(--text-3); }
-.app .btn { margin-top: auto; }
+.app .btn { margin-top: auto; padding: 0 16px; }
 .app .spacer { flex: 1; min-height: 24px; }
 
 .btn { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 12px;
@@ -69,11 +69,11 @@ h2.section { font-size: clamp(32px, 4.4vw, 44px); line-height: 1.1; margin: 0 0 
 .not { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--text-2); font-size: 16px; }
 .not a { color: var(--text); }
 
-
+@media (max-width: 1040px) { .apps { grid-template-columns: 1fr; max-width: 480px; } }
 @media (max-width: 720px) {
   header { padding: 40px 0 32px; }
   .lede { font-size: 18px; }
-  .apps { grid-template-columns: 1fr; margin-bottom: 56px; }
+  .apps { max-width: none; margin-bottom: 56px; }
   section { padding: 56px 0; }
   .grid { grid-template-columns: 1fr; gap: 28px; }
 }
@@ -131,6 +131,27 @@ h2.section { font-size: clamp(32px, 4.4vw, 44px); line-height: 1.1; margin: 0 0 
       "installUrl": "https://apps.apple.com/us/app/cue-daily-notes/id6824752126"
     },
     {
+      "@type": "WebApplication",
+      "name": "Cue on the web",
+      "applicationCategory": "ProductivityApplication",
+      "operatingSystem": "Any",
+      "browserRequirements": "Requires a current browser with JavaScript",
+      "url": "https://app.usecue.today/",
+      "description": "The Mac app’s editor in a browser, with nothing to install. Free and open source. Sign in to keep your notes: without an account they’re only in that browser, which can delete them.",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD",
+        "availability": "https://schema.org/InStock"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "Zach Waterfield",
+        "url": "https://zlwaterfield.com"
+      }
+    },
+    {
       "@type": "BreadcrumbList",
       "itemListElement": [
         {
@@ -155,13 +176,13 @@ h2.section { font-size: clamp(32px, 4.4vw, 44px); line-height: 1.1; margin: 0 0 
 <div class="wrap">
   <nav>
     <a href="/" aria-label="Cue home"><svg class="lockup" xmlns="http://www.w3.org/2000/svg" width="197" height="98.4" viewBox="4.14 -79.2 197 98.4" role="img" aria-label="Cue"><path d="M36.54 -62.76Q42.9 -62.76 46.86 -61.41Q50.82 -60.059999999999995 52.65 -57.92999999999999Q54.48 -55.8 54.48 -53.4Q54.48 -51.419999999999995 53.61 -49.949999999999996Q52.739999999999995 -48.48 51.269999999999996 -47.67Q49.8 -46.86 47.879999999999995 -46.86Q47.339999999999996 -46.86 46.23 -48.12Q45.12 -49.379999999999995 43.53 -51.239999999999995Q41.94 -53.1 39.989999999999995 -54.96Q38.04 -56.82 35.879999999999995 -58.08Q33.72 -59.339999999999996 31.439999999999998 -59.339999999999996Q27.54 -59.339999999999996 24.509999999999998 -57.03Q21.48 -54.72 19.8 -49.769999999999996Q18.12 -44.82 18.12 -36.9Q18.12 -26.88 20.43 -20.669999999999998Q22.74 -14.459999999999999 27.269999999999996 -11.64Q31.799999999999997 -8.82 38.4 -8.82Q43.26 -8.82 47.519999999999996 -10.71Q51.78 -12.6 55.08 -16.68L56.16 -15.84Q52.44 -9.48 48.66 -5.7Q44.879999999999995 -1.92 40.739999999999995 -0.30000000000000004Q36.6 1.3199999999999998 31.68 1.3199999999999998Q23.759999999999998 1.3199999999999998 17.52 -2.25Q11.28 -5.819999999999999 7.709999999999999 -12.72Q4.14 -19.62 4.14 -29.64Q4.14 -36.839999999999996 6.57 -42.87Q9.0 -48.9 13.41 -53.37Q17.82 -57.839999999999996 23.73 -60.3Q29.64 -62.76 36.54 -62.76ZM79.32 -19.32Q79.32 -15.6 80.58 -13.17Q81.84 -10.74 84.39 -9.54Q86.94 -8.34 91.02 -8.34Q95.16 -8.34 98.91 -9.6Q102.66 -10.86 105.36 -12.48L106.14 -11.1Q101.46000000000001 -7.199999999999999 98.13 -4.77Q94.8 -2.34 92.13 -1.02Q89.46000000000001 0.3 87.0 0.75Q84.53999999999999 1.2 81.66 1.2Q73.2 1.2 69.21000000000001 -3.4499999999999997Q65.22 -8.1 65.22 -17.82V-56.1L55.44 -58.5V-60.78L79.86 -61.98L79.32 -56.339999999999996ZM102.96000000000001 1.74 102.6 -9.66V-56.1L92.88 -58.5V-60.78L117.36 -61.98L116.69999999999999 -56.339999999999996V-7.08Q117.24 -6.779999999999999 118.38 -6.27Q119.52 -5.76 120.93 -5.13Q122.34 -4.5 123.69 -3.9Q125.03999999999999 -3.3 126.0 -2.88V-1.44L103.5 1.74ZM158.22 -62.76Q164.94 -62.76 169.82999999999998 -60.03Q174.72 -57.3 177.54 -52.05Q180.35999999999999 -46.8 180.95999999999998 -39.24H140.94V-43.08H173.57999999999998L167.4 -40.5Q166.86 -47.28 165.51 -51.42Q164.16 -55.559999999999995 161.91 -57.51Q159.66 -59.46 156.35999999999999 -59.46Q152.04 -59.46 148.95 -56.91Q145.85999999999999 -54.36 144.20999999999998 -49.230000000000004Q142.56 -44.1 142.56 -36.36Q142.56 -26.58 145.05 -20.49Q147.54 -14.399999999999999 152.31 -11.61Q157.07999999999998 -8.82 163.98 -8.82Q167.28 -8.82 170.34 -9.69Q173.4 -10.559999999999999 176.16 -12.329999999999998Q178.92 -14.1 181.14 -16.8L182.28 -15.959999999999999Q178.38 -9.54 174.48 -5.76Q170.57999999999998 -1.98 166.29 -0.33000000000000007Q162.0 1.3199999999999998 156.95999999999998 1.3199999999999998Q148.8 1.3199999999999998 142.38 -2.25Q135.96 -5.819999999999999 132.26999999999998 -12.72Q128.57999999999998 -19.62 128.57999999999998 -29.58Q128.57999999999998 -38.519999999999996 132.06 -46.08Q135.54 -53.64 142.17000000000002 -58.2Q148.8 -62.76 158.22 -62.76Z" fill="currentColor"/><rect x="192" y="-79.2" width="8.64" height="98.4" rx="4.32" fill="currentColor"/></svg></a>
-    <div class="links"><a href="/download" aria-current="page">Download</a><a href="/assistants">Assistants</a><a href="https://github.com/zlwaterfield/cue">GitHub</a></div>
+    <div class="links"><a href="/download" aria-current="page">Download</a><a class="web" href="https://app.usecue.today/">Web app</a><a href="/assistants">Assistants</a><a href="https://github.com/zlwaterfield/cue">GitHub</a></div>
   </nav>
 
   <header>
     <span class="status">1.0 · free</span>
     <h1 class="serif">Download Cue</h1>
-    <p class="lede">Free on your Mac and iPhone, with no account.<br>
+    <p class="lede">Free on your Mac, your iPhone and the web.<br>
       Turn on sync whenever you like.</p>
   </header>
 
@@ -186,6 +207,15 @@ h2.section { font-size: clamp(32px, 4.4vw, 44px); line-height: 1.1; margin: 0 0 
         <span class="spacer"></span>
         <a class="btn primary" href="https://apps.apple.com/us/app/cue-daily-notes/id6824752126"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M13.1 6.6 7.9 15.6M10.9 6.6l5.2 9M6.6 13.4h10.8"/></svg>Download on the App Store</a>
       </div>
+      <div class="app">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M12 1.75a10.25 10.25 0 1 0 0 20.5 10.25 10.25 0 0 0 0-20.5ZM1.75 12h20.5M12 1.75c2.8 2.8 4.2 6.2 4.2 10.25S14.800 19.450 12 22.250C9.200 19.450 7.800 16.050 7.800 12S9.200 4.550 12 1.750Z"/></svg>
+        <h2 class="serif">Cue on the web</h2>
+        <p>The Mac app’s editor in your browser. Sign in to keep your notes: without an account
+          they might not be saved, because browsers can delete them.</p>
+        <p class="meta">Any computer · nothing to install</p>
+        <span class="spacer"></span>
+        <a class="btn primary" href="https://app.usecue.today/"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M12 1.75a10.25 10.25 0 1 0 0 20.5 10.25 10.25 0 0 0 0-20.5ZM1.75 12h20.5M12 1.75c2.8 2.8 4.2 6.2 4.2 10.25S14.800 19.450 12 22.250C9.200 19.450 7.800 16.050 7.800 12S9.200 4.550 12 1.750Z"/></svg>Open the web app</a>
+      </div>
     </div>
 
     <section class="narrow">
@@ -193,17 +223,18 @@ h2.section { font-size: clamp(32px, 4.4vw, 44px); line-height: 1.1; margin: 0 0 
       <div class="grid">
         <div>
           <h3>No account needed</h3>
-          <p>Each app is complete on its own. Your notes live on your Mac or iPhone, and
-            without an account nothing you write ever leaves it.</p>
+          <p>The Mac and iPhone apps are complete on their own. Your notes live on your Mac or
+            iPhone, and without an account nothing you write ever leaves it.</p>
         </div>
         <div>
           <h3>An account for sync</h3>
-          <p>To have the same notes on your Mac and iPhone, turn on sync on both and sign in
-            with Apple or your email. The notes already on each one come along.</p>
+          <p>To have the same notes on your Mac, your iPhone and the web, sign in on each with
+            Apple or your email. The notes already there come along. On the web an account also
+            keeps them safe: without one they’re only in that browser, which can delete them.</p>
         </div>
         <div>
           <h3>No tracking</h3>
-          <p>Cue doesn’t know how you use it: nothing in either app reports back. Your notes
+          <p>Cue doesn’t know how you use it: nothing in any of the apps reports back. Your notes
             are only ever used to sync them between your devices, and nothing about you is
             sold.</p>
         </div>
@@ -220,9 +251,9 @@ h2.section { font-size: clamp(32px, 4.4vw, 44px); line-height: 1.1; margin: 0 0 
         </div>
         <div>
           <h3>Yours to take, or delete</h3>
-          <p>Export everything from the Mac, as Markdown or JSON, any time. Turning sync off keeps
-            every note on your Mac or iPhone, and deleting your account in Settings deletes it
-            from the server.</p>
+          <p>Export everything, as Markdown or JSON, any time. Turning sync off keeps every note
+            on your Mac or iPhone, signing out on the web removes them from that browser, and
+            deleting your account in Settings deletes it from the server.</p>
         </div>
       </div>
       <p class="not">Cue is open source, so you can read exactly what it does, build it yourself
