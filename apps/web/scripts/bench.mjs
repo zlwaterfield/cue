@@ -111,7 +111,7 @@ for (let i = 0; i < 30; i++) {
   await press('Enter', 1)
 }
 await label('navigate')
-await press('Control+[', 40)
+await press('ControlOrMeta+[', 40)
 await page.waitForTimeout(200)
 const samples = await page.evaluate(() => window.__bench.samples)
 const of = (l) => samples.filter(([label]) => label === l).map(([, ms]) => ms)

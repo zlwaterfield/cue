@@ -423,10 +423,12 @@ export class Repository {
 
   /**
    * Take every item off this device without recording deletions, so nothing is deleted
-   * anywhere else. What wasn't uploaded is gone.
+   * anywhere else. What wasn't uploaded is gone. SQLite leaves deleted text in the file
+   * until something overwrites it, so this rewrites the file as well.
    */
   forgetItems(): void {
     transaction(this.db, () => this.db.exec('DELETE FROM outbox; DELETE FROM items;'))
+    this.db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);')
   }
 
   private write(item: Item): void {

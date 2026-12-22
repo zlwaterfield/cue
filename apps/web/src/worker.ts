@@ -53,7 +53,7 @@ function serve(db: SqlDatabase): Handlers {
     onRemoteChanges: (items) => send({ type: 'items', items })
   })
 
-  /** Deleted rows stay readable in the file until something overwrites them, so rewrite it. */
+  /** Rewrite the file, so the account's session isn't left readable in it (see `forgetItems`). */
   const scrub = (): void => db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);')
 
   return {

@@ -43,8 +43,8 @@ export function createBridge(onState: (state: StorageState) => void): WebBridge 
   let started = false
   /** Signing in deleted the lines that were here. */
   let deleted = false
-  /** Signed out, and the notes are gone from here: nothing the page still holds may be saved. */
-  let left = false
+  /** While the notes are being taken off this browser: settles as whether they went. */
+  let leaving: Promise<boolean> | null = null
   /** Counts Sign in with Apple attempts, so a cancelled one doesn't leave the page. */
   let appleAttempt = 0
   let opened!: () => void
@@ -129,10 +129,17 @@ export function createBridge(onState: (state: StorageState) => void): WebBridge 
       return () => listeners.delete(listener)
     }
 
-  /** Start again from the sign-in page, with nothing of this account's left on the page. */
-  const leave = (): void => {
-    left = true
-    location.reload()
+  /**
+   * Take the notes off this browser with `remove`, then start again from the sign-in page.
+   * Edits made meanwhile wait, since one saved after the notes went would stay behind. They
+   * go with the notes, or are saved if `remove` fails.
+   */
+  const leave = async <T>(remove: () => Promise<T>, went: (result: T) => boolean): Promise<T> => {
+    const removing = remove()
+    leaving = removing.then(went, () => false)
+    if (await leaving) location.reload()
+    else leaving = null
+    return removing
   }
 
   /** Whether to go ahead and sign out, having asked if it would lose anything. */
@@ -163,12 +170,12 @@ export function createBridge(onState: (state: StorageState) => void): WebBridge 
     finishAppleSignIn: call('finishAppleSignIn'),
     loadDates: call('loadDates'),
     saveItems: async (items) => {
-      if (left) return []
+      if (leaving && (await leaving)) return []
       saving.add(items)
       return saveItems(items).finally(() => saving.delete(items))
     },
     saveItemsSync: (items) => {
-      if (left) return
+      if (leaving) return
       const saved = keepUnsaved(items, [...saving].flat())
       post('saveItems', [items]).then(saved, (error) => console.error('Final save failed', error))
     },
@@ -198,7 +205,7 @@ export function createBridge(onState: (state: StorageState) => void): WebBridge 
     importJSON: async () => {
       try {
         const json = await chooseText('.json,application/json')
-        return json === null ? { ok: false } : { ok: true, ...(await call('importJSON')(json)) }
+        return json === null || (leaving && (await leaving)) ? { ok: false } : { ok: true, ...(await call('importJSON')(json)) }
       } catch (error) {
         return failed(error)
       }
@@ -250,8 +257,7 @@ export function createBridge(onState: (state: StorageState) => void): WebBridge 
       syncNow: call('syncNow'),
       signOut: async () => {
         if (!(await maySignOut())) return
-        await call('signOut')()
-        leave()
+        await leave(call('signOut'), () => true)
       },
       deleteAccount: async () => {
         const answer = await ask(
@@ -260,9 +266,7 @@ export function createBridge(onState: (state: StorageState) => void): WebBridge 
           ['Cancel', DELETE_ACCOUNT]
         )
         if (answer !== DELETE_ACCOUNT) return null
-        const result = await call('deleteAccount')()
-        if (result.ok) leave()
-        return result
+        return leave(call('deleteAccount'), (result) => result.ok)
       }
     },
     updates: createUpdates()

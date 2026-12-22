@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { openDatabase } from '../../src/main/db'
@@ -146,6 +147,18 @@ describe('Repository', () => {
     expect(() => importJSON(fresh, 'null')).toThrow(/not a Cue backup/)
     expect(() => importJSON(fresh, 'not json')).toThrow(/not valid JSON/)
     expect(() => importJSON(fresh, '{"format":"cue.backup","formatVersion":99,"items":[]}')).toThrow(/newer version/)
+  })
+
+  it('leaves nothing of forgotten items in the file', () => {
+    const dir = tempDir()
+    const repo = new Repository(openDatabase(join(dir, 'cue.sqlite')))
+    repo.saveItems(Array.from({ length: 50 }, (_, i) => newItem({ text: `forget me ${i}` })))
+    const onDisk = (): string => readdirSync(dir).map((name) => readFileSync(join(dir, name), 'latin1')).join('')
+    expect(onDisk()).toContain('forget me')
+    repo.forgetItems()
+    expect(repo.allItems()).toEqual([])
+    expect(repo.pendingCount()).toBe(0)
+    expect(onDisk()).not.toContain('forget me')
   })
 
   it('stays fast with years of data', () => {

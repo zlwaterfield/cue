@@ -258,6 +258,38 @@ test('signing out takes the notes off this browser, and signing in brings them b
   await context.close()
 })
 
+test('what’s typed while signing out isn’t left behind', async ({ browser }) => {
+  const { page, context } = await device(browser, testEmail('leaving'))
+  await page.keyboard.type('line one')
+  await synced(page)
+  // The notes go from here first, then the server is told, which can take a while.
+  let answer!: () => void
+  const told = new Promise<void>((resolve) => {
+    void context.route('**/auth/v1/logout**', async (route) => {
+      resolve()
+      await new Promise<void>((done) => (answer = done))
+      await route.continue()
+    })
+  })
+  await settings(page)
+  await page.getByRole('button', { name: 'Sign Out' }).click()
+  await told
+  expect(await stored(page)).not.toContain('line one')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('line two')
+  await expect.poll(() => today(page)).toContain('line two')
+  // Longer than a save takes to be sent.
+  await page.waitForTimeout(300)
+  answer()
+  await expect(signInPage(page)).toBeVisible()
+  await expect(page.getByText('in this browser')).toHaveCount(0)
+  const left = await stored(page)
+  expect(left).not.toContain('line one')
+  expect(left).not.toContain('line two')
+  await context.close()
+})
+
 test('a session the server ended leaves the page open, and asks on the next visit', async ({ browser }) => {
   const email = testEmail('ended')
   const { page, context } = await device(browser, email)
@@ -311,6 +343,24 @@ test('deleting the account asks first, and takes the notes off this browser', as
   await page.getByRole('button', { name: 'Delete Account…' }).click()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   expect(await state(page)).toMatchObject({ email })
+
+  // If the server can't, everything stays, with what was typed while it tried.
+  let fail!: () => void
+  await context.route('**/rpc/sync_delete_account', async (route) => {
+    await new Promise<void>((done) => (fail = done))
+    await route.abort()
+  })
+  await page.getByRole('button', { name: 'Delete Account…' }).click()
+  await dialog.getByRole('button', { name: 'Delete Account' }).click()
+  await expect.poll(() => !!fail).toBe(true)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('line two')
+  fail()
+  await expect.poll(() => page.evaluate(() => window.cue!.search('line two').then((found) => found.length))).toBe(1)
+  expect(await state(page)).toMatchObject({ email })
+  await context.unroute('**/rpc/sync_delete_account')
+  await settings(page)
   await page.getByRole('button', { name: 'Delete Account…' }).click()
   await dialog.getByRole('button', { name: 'Delete Account' }).click()
   await expect(signInPage(page)).toBeVisible()
