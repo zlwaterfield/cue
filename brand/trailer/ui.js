@@ -9,6 +9,8 @@
  * A "day" is a list of rows, and a script of timed edits plays over it:
  * typing, checking, moving a row to tomorrow, opening the palette. `dayAt(t)`
  * replays the script to time t, so any frame can be asked for in any order.
+ * Scratch, the page beside the days, gets the same treatment in `drawNotes`.
+ * The web app is the same window inside a browser's frame (`webMarkup`).
  */
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -21,6 +23,8 @@ const CAL = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-w
 const SEARCH = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.6"/><path d="m10.4 10.4 3.4 3.4" stroke-linecap="round"/></svg>'
 const CHEV_L = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>'
 const CHEV_R = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>'
+const LOCK = '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M5 7V5.2a3 3 0 0 1 6 0V7h.4c.6 0 1.1.5 1.1 1.1v4.8c0 .6-.5 1.1-1.1 1.1H4.6c-.6 0-1.1-.5-1.1-1.1V8.1C3.5 7.5 4 7 4.6 7H5Zm1.4 0h3.2V5.2a1.6 1.6 0 0 0-3.2 0V7Z"/></svg>'
+const RELOAD = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12.8 8a4.8 4.8 0 1 1-1.4-3.4M12.8 2.8v2.6h-2.6"/></svg>'
 
 /** The window's frame: title bar, page and palette. Rows are filled in per frame. */
 export function macMarkup() {
@@ -36,9 +40,13 @@ export function macMarkup() {
         <span class="kbd">⌘K</span>
       </div>
     </div>
-    <div class="page"><div class="column">
+    <div class="page"><div class="column days">
       <section class="day today"><div class="day-head"><h1>Today</h1><span class="sub"></span></div><div class="rows"></div></section>
       <section class="day tomorrow"><div class="day-head"><h2>Tomorrow</h2><span class="sub"></span></div><div class="rows"></div></section>
+    </div><div class="column notes">
+      <div class="ntabs"><b class="on">Scratch</b><b>Books to read</b><b>Gift ideas</b><i>+</i></div>
+      <div class="note-head"><h1>Scratch</h1><span class="note-actions"><span class="copy">Copy</span><span class="clear">Clear</span></span></div>
+      <div class="rows note-rows"></div>
     </div></div>
     <div class="scrim"></div>
     <div class="palette">
@@ -163,11 +171,18 @@ const ROW_H = 30
 /** From the bottom of today's rows to the top of tomorrow's: padding, rule, padding, head. */
 const DAY_GAP = 6 + 14 + 1 + 22 + 26 + 10
 
+/** Which page the window shows, in its title and the Today / Week / Notes switch. */
+function showView(el, view) {
+  el.dataset.view = view
+  el.querySelectorAll('.seg b').forEach((b, i) => b.classList.toggle('on', i === (view === 'notes' ? 2 : 0)))
+}
+
 /** Draws a day into a window at time t. */
 export function drawMac(el, day, t, { theme = 'light', zoom = 1 } = {}) {
   const s = dayAt(day, t)
   el.dataset.theme = theme
   el.style.zoom = zoom
+  showView(el, 'days')
   el.querySelector('.today .sub').textContent = day.date
   el.querySelector('.tomorrow .sub').textContent = day.next
   el.querySelector('.view-title').textContent = day.title ?? 'Today'
@@ -245,6 +260,68 @@ export function drawMac(el, day, t, { theme = 'light', zoom = 1 } = {}) {
     toast.style.opacity = 0
   }
   return s
+}
+
+/* ------------------------------------------------------------------ Scratch */
+
+/**
+ * Scratch at time t: lines pasted in, a line typed, then Clear. The script is
+ * `{ at, do: 'paste', lines }`, `{ at, do: 'type', text, cps }`, `{ at, do: 'clear' }`.
+ */
+export function drawNotes(el, note, t, { theme = 'light', zoom = 1 } = {}) {
+  el.dataset.theme = theme
+  el.style.zoom = zoom
+  showView(el, 'notes')
+  el.querySelector('.view-title').textContent = 'Notes'
+  let rows = []
+  let caret = 'end'
+  let lastMove = note.at
+  let clearing = null
+  let pressed = null
+  for (const step of note.script) {
+    if (t < step.at) break
+    if (step.do === 'paste') {
+      rows.push(...step.lines.map((text, i) => ({ id: `p${rows.length + i}`, kind: 'text', text, shown: text.length, pastedAt: step.at })))
+      lastMove = step.at
+    } else if (step.do === 'type') {
+      const cps = step.cps ?? 24
+      const n = Math.min(step.text.length, Math.floor((t - step.at) * cps))
+      rows.push({ id: `t${rows.length}`, kind: 'text', text: step.text, shown: n })
+      lastMove = step.at + n / cps
+    } else if (step.do === 'clear') {
+      pressed = step.at
+      const u = (t - step.at) / 0.3
+      if (u >= 1) { rows = []; lastMove = step.at + 0.3 } else clearing = u
+    }
+  }
+  const idle = t - lastMove
+  const blink = idle < 0.5 ? 1 : (Math.floor((idle - 0.5) / 0.55) % 2 === 0 ? 0 : 1)
+  const html = rows.map((r, i) => {
+    const o = {}
+    // A paste lands selected for a moment, the way the app shows it.
+    if (r.pastedAt != null && t - r.pastedAt < 0.4) o.selected = true
+    if (clearing != null) o.opacity = 1 - ease(clearing)
+    if (caret === 'end' && i === rows.length - 1 && clearing == null) o.caret = blink
+    return rowHtml(r, t, o)
+  })
+  if (!rows.length) html.push(rowHtml({ id: 'empty', kind: 'text', text: '', shown: 0 }, t, { caret: blink }))
+  el.querySelector('.note-rows').innerHTML = html.join('')
+  el.querySelector('.note-actions .clear').classList.toggle('pressed', pressed != null && t - pressed < 0.25)
+  for (const sel of ['.palette', '.scrim', '.toast']) el.querySelector(sel).style.opacity = 0
+}
+
+/* ------------------------------------------------------------------ The web */
+
+/** The same window in a browser: a toolbar with the address, then the app. */
+export function webMarkup(address) {
+  return `
+  <div class="web-chrome">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="nav"><span>${CHEV_L}</span><span>${CHEV_R}</span></div>
+    <div class="addr"><span class="lock">${LOCK}</span>${esc(address)}<span class="reload">${RELOAD}</span></div>
+    <div class="web-pad"></div>
+  </div>
+  <div class="web-app">${macMarkup()}</div>`
 }
 
 /* ------------------------------------------------------------------ iPhone */

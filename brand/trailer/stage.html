@@ -115,6 +115,34 @@ canvas { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; dis
 .pal-hint { color: var(--text-2); font-size: 13px; }
 .toast { position: absolute; left: 50%; bottom: 26px; background: var(--toast-bg); color: var(--toast-text);
   font-size: 13px; padding: 8px 14px; border-radius: 10px; opacity: 0; box-shadow: 0 8px 24px rgba(0,0,0,0.2); white-space: nowrap; }
+/* Notes: scratch and the starred notes, one page at a time, after the app's NoteStrip. */
+.mac[data-view="notes"] .column.days, .mac:not([data-view="notes"]) .column.notes { display: none; }
+.ntabs { display: flex; align-items: center; gap: 2px; margin: 12px 0 0 -10px; }
+.ntabs b { font-weight: 500; font-size: 14px; line-height: 20px; padding: 4px 10px; border-radius: 8px; color: var(--text-2); }
+.ntabs b.on { background: var(--bg-subtle); color: var(--text); }
+.ntabs i { font-style: normal; font-size: 20px; line-height: 20px; color: var(--text-2); padding: 0 10px; font-weight: 300; }
+.note-head { display: flex; align-items: baseline; justify-content: space-between; margin: 14px 0 10px; }
+.note-head h1 { font: 650 27px/1.3 var(--display); letter-spacing: -0.022em; }
+.note-actions { display: flex; gap: 10px; margin-right: -16px; }
+.note-actions span { font-size: 14px; color: var(--text-2); padding: 3px 8px; border-radius: 6px; }
+.note-actions span.pressed { background: var(--bg-subtle); color: var(--text); }
+
+/* The web app: the same window, in a browser's frame. */
+.mac.web { height: 744px; }
+.web-chrome { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; gap: 10px;
+  padding: 0 14px 0 18px; background: var(--bg-subtle); border-radius: 12px 12px 0 0; box-shadow: inset 0 -1px 0 var(--line); }
+.web-chrome .lights { width: 60px; }
+.addr { flex: 1; max-width: 440px; margin: 0 auto; height: 28px; border-radius: 8px; background: var(--bg); display: flex;
+  align-items: center; justify-content: center; gap: 7px; font-size: 13px; color: var(--text); position: relative;
+  box-shadow: 0 0 0 0.5px var(--line-strong); }
+.addr .lock { display: inline-flex; color: var(--text-2); } .addr .lock svg { width: 11px; height: 11px; }
+.addr .reload { position: absolute; right: 9px; display: inline-flex; color: var(--text-2); } .addr .reload svg { width: 13px; height: 13px; }
+.web-pad { width: 114px; }
+.web-app { position: absolute; left: 0; right: 0; top: 44px; bottom: 0; }
+.web .mac-body { border-radius: 0 0 12px 12px; }
+.web .tb .lights, .web-app .mac-edge { display: none; }
+.web > .mac-edge { position: absolute; inset: 0; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--edge); pointer-events: none; }
+
 /* Light over the glass: a sheen that sweeps the window, and the sun's warmth on one side. */
 .sheen { position: absolute; inset: 0; border-radius: 12px; pointer-events: none; mix-blend-mode: screen; }
 
@@ -165,6 +193,7 @@ canvas { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; dis
 <canvas id="gl" width="3840" height="2160"></canvas>
 <canvas id="paint" width="3840" height="2160"></canvas>
 <div id="ui" class="layer">
+  <div class="rig" id="web-rig"><div class="mac web" id="web"></div></div>
   <div class="rig" id="mac-rig"><div class="mac" id="mac"></div></div>
   <div class="rig" id="phone-rig"><div class="phone" id="phone"></div></div>
   <div id="montage" class="layer"></div>
@@ -172,7 +201,7 @@ canvas { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; dis
 <canvas id="fx" width="3840" height="2160"></canvas>
 <div id="scrim" class="layer"></div>
 <div id="titles" class="layer"></div>
-<div id="logo" class="layer hidden"><canvas class="glow" width="3840" height="2160"></canvas><div class="lockup"></div><div class="out">OUT NOW</div><div class="meta">FREE FOR MAC AND IPHONE</div><div class="url">usecue.today</div></div>
+<div id="logo" class="layer hidden"><canvas class="glow" width="3840" height="2160"></canvas><div class="lockup"></div><div class="out">OUT NOW</div><div class="meta">FREE FOR MAC, WEB AND IPHONE</div><div class="url">usecue.today</div></div>
 <div class="bar top"></div><div class="bar bottom"></div>
 <div id="black" class="layer"></div>
 <div id="flash" class="layer"></div>

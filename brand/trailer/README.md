@@ -1,6 +1,6 @@
 # Launch trailer
 
-A 46-second launch trailer for Cue, cut for a post on X, in the style of an
+A 50-second launch trailer for Cue, cut for a post on X, in the style of an
 open-world game reveal: a Florida coast at dawn, the bay at night, a causeway
 full of light trails, big condensed captions slammed on the beat. The app is
 the hero of every shot.
@@ -23,13 +23,14 @@ At 100 BPM a bar is 2.4 s, and every cut, caption and hit sits on that grid.
 | 0:04.8 | The Mac window rises out of the sunrise, a day being typed | No projects. No tags. No priorities. Just the day. |
 | 0:12 | Close on a checkbox | Check it off. ⌘↩ |
 | 0:14.4 | Sunset; a to-do flies to tomorrow | Not today? Tomorrow. ⌘D |
-| 0:19.2 | The bay at night, neon roofs, fireworks on the beat | |
-| 0:20.4 | Dark mode over the blurred skyline | One palette. ⌘K / It knows dates. |
-| 0:24 | The causeway, light trails | 240 ms / 1.5 ms / Fast, or it isn't done. |
-| 0:28.8 | The iPhone at dusk, a swipe to tomorrow | On your iPhone / Synced in a second |
-| 0:33.6 | Four cuts, one a beat | Find anything. Every shortcut. Notes too. Light or dark. |
-| 0:36 | Last light | Free. Offline. No account. |
-| 0:38.4 | The logo after a beat of silence | OUT NOW · Free for Mac and iPhone · usecue.today |
+| 0:19.2 | Night: dark mode over the blurred bay, "move to fri" | One palette. ⌘K / It knows dates. |
+| 0:22.8 | ⌘E opens scratch: a text pasted in, finished, cleared | Scratch, for everything else. ⌘E / Paste it. Fix it. Clear it. |
+| 0:26.4 | The causeway, light trails | 240 ms / 1.5 ms / Fast, or it isn't done. |
+| 0:31.2 | The iPhone at dusk, a swipe to tomorrow | On your iPhone / Synced in a second |
+| 0:36 | The Mac, the web app in a browser and the iPhone, one a beat | Mac. Web. iPhone. |
+| 0:38.4 | Four cuts, one a beat | Find anything. Every shortcut. Move to any date. Light or dark. |
+| 0:40.8 | Last light | Free. Offline. No account. |
+| 0:43.2 | The logo after a beat of silence | OUT NOW · Free for Mac, web and iPhone · usecue.today |
 
 The first second carries a caption and a boom so it stops a scroll, and every
 caption is readable with the sound off, since X autoplays muted.
@@ -40,7 +41,7 @@ caption is readable with the sound off, since X autoplays muted.
 pnpm trailer                                       # the whole film: 4K, the cut for X, the poster
 node brand/trailer/render.mjs --encode             # score and encode again, without drawing frames
 node brand/trailer/render.mjs --still 1.5,19.7     # 4K stills, into .trailer/stills
-node brand/trailer/render.mjs --from 19.2 --to 24 --draft   # 0:19.2–0:24 at 1080p
+node brand/trailer/render.mjs --from 22.8 --to 26.4 --draft # 0:22.8–0:26.4 at 1080p
 node brand/trailer/render.mjs --score              # just the music, .trailer/score.wav
 ```
 
@@ -72,7 +73,9 @@ land in `.trailer/`, which is not committed.
   phone are HTML replicas built from the app's tokens in
   `apps/desktop/src/renderer/src/styles/app.css` and the App Store screenshots,
   so the camera can fly around them in 3D at 4K. The words, dates and
-  shortcuts are the app's own. Off a Mac, Inter stands in for SF.
+  shortcuts are the app's own. Off a Mac, Inter stands in for SF. The web
+  app is the same window in a browser; its address is `WEB_ADDRESS` in
+  `film.js`, and it shows a day of its own, since the web app doesn't sync yet.
 - **Big type for a phone.** Captions are seven words or fewer and at least
   120 px tall at 1080p.
 - **It plays loud enough.** The mix is voiced for phone speakers, at about

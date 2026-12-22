@@ -9,7 +9,7 @@
 const RATE = 48000
 const BEAT = 0.6
 const BAR = 2.4
-const DURATION = 46.4
+const DURATION = 50.4
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12)
 
@@ -21,7 +21,7 @@ const CHORDS = {
 }
 const PROG = ['Am', 'F', 'C', 'G']
 // The end card resolves up instead of going round again.
-const chordAt = (bar) => (bar >= 16 ? ['Am', 'F', 'C', 'C'][Math.min(3, bar - 16)] : PROG[bar % 4])
+const chordAt = (bar) => (bar >= 18 ? ['Am', 'F', 'C', 'C'][Math.min(3, bar - 18)] : PROG[bar % 4])
 
 // The hook, in beats from the bar: [start, length, midi].
 const HOOK = [
@@ -137,8 +137,8 @@ export async function renderScore() {
       else param.exponentialRampToValueAtTime(v, t)
     }
   }
-  sweep(padLP.frequency, [[0, 500], [4.7, 2200], [12, 2600], [28.8, 1400, 'set'], [33.5, 2400], [36, 2400, 'set'], [38.1, 6000], [38.4, 900, 'set'], [40.7, 1500], [40.8, 3200, 'set'], [46.4, 1400]])
-  sweep(arpLP.frequency, [[0, 500], [4.7, 3600], [24, 3600, 'set'], [28.7, 5200], [28.8, 1600, 'set'], [33.5, 2600], [33.6, 5000, 'set'], [38.1, 7000], [38.4, 1200, 'set'], [40.8, 2600, 'set'], [46.4, 1500]])
+  sweep(padLP.frequency, [[0, 500], [4.7, 2200], [12, 2600], [31.2, 1400, 'set'], [35.9, 2400], [40.8, 2400, 'set'], [42.9, 6000], [43.2, 900, 'set'], [45.5, 1500], [45.6, 3200, 'set'], [50.4, 1400]])
+  sweep(arpLP.frequency, [[0, 500], [4.7, 3600], [26.4, 3600, 'set'], [31.1, 5200], [31.2, 1600, 'set'], [35.9, 2600], [36.0, 5000, 'set'], [40.8, 5000, 'set'], [42.9, 7000], [43.2, 1200, 'set'], [45.6, 2600, 'set'], [50.4, 1500]])
 
   const sends = (node, { verb: rv = 0, delay: dl = 0 } = {}) => {
     if (rv) node.connect(gain(rv, verbIn))
@@ -508,7 +508,9 @@ export async function renderScore() {
     for (const [b, len, m] of HOOK[bar % 4]) lead(T + b * BEAT, len * BEAT - 0.03, m + octave, amp)
   }
 
-  for (let b = 0; b < 16; b++) {
+  // Bars: 0–1 dawn, 2–10 the day (writing, checking, tomorrow, ⌘K, scratch), 11–12 speed,
+  // 13–14 the iPhone, 15 Mac/web/iPhone, 16 the montage, 17 the run-up, 18– the logo.
+  for (let b = 0; b < 18; b++) {
     const T = b * BAR
     const ch = chordAt(b)
     pad(T, T + BAR, CHORDS[ch].pad, b < 2 ? 0.8 : 1)
@@ -516,24 +518,19 @@ export async function renderScore() {
       // Dawn: a boom on each bar, the arp waking up under it.
       arp(T, ch, { amp: 0.7 })
       bass(T, BAR - 0.05, CHORDS[ch].root, 0.5)
-    } else if (b < 10) {
+    } else if (b < 11) {
       groove(T, { hatAmp: b < 4 ? 0.8 : 1 })
       bassline(T, ch)
       arp(T, ch)
-    } else if (b < 12) {
+    } else if (b < 13 || b === 15 || b === 16) {
       groove(T, { hats16: true })
       bassline(T, ch, { sixteenths: true })
       arp(T, ch, { amp: 0.8 })
-      hook(T, b - 10)
-    } else if (b < 14) {
+      hook(T, b % 4)
+    } else if (b < 15) {
       groove(T, { half: true, hatAmp: 0.7, kickAmp: 0.8 })
       bassline(T, ch, { long: true })
       arp(T, ch, { amp: 0.85, rate: 0.3 })
-    } else if (b === 14) {
-      groove(T, { hats16: true })
-      bassline(T, ch, { sixteenths: true })
-      arp(T, ch, { amp: 0.8 })
-      hook(T, 2)
     } else {
       // The run-up to the logo.
       for (let i = 0; i < 3; i++) kick(T + i * BEAT)
@@ -554,7 +551,7 @@ export async function renderScore() {
 
   // No projects. No tags. No priorities. Just the day.
   for (const [t, f] of [[7.2, 140], [7.8, 120], [8.4, 100]]) tom(t, f, 0.9)
-  braam(9.6, 'G', 1.4, 0.7)
+  braam(9.6, 'Am', 1.4, 0.7)
   crash(9.6, 0.7)
 
   // Check it off.
@@ -567,62 +564,79 @@ export async function renderScore() {
   whoosh(15.45, 0.75, -0.6, 0.6, 1.1)
   tick(15.6, 0.8)
 
-  // The bay at night, fireworks breaking on the beat.
+  // Night, and ⌘K, with fireworks breaking on the beat behind it.
   swell(19.2, 1.4)
   roll(18.6, 19.2, 0.7)
   boom(19.2, 0.8)
   crash(19.2)
-  const shells = [640, 1250, 930, 420, 1500, 760, 1320, 520, 1640]
-  shells.forEach((x, i) => firework(19.2 + i * BEAT, (x / 1920 - 0.5) * 1.6, i === 0 ? 1 : 0.7))
+  const shells = [640, 1250, 930, 420, 1500, 760]
+  shells.forEach((x, i) => firework(19.2 + i * BEAT, (x / 1920 - 0.5) * 1.6, i === 0 ? 0.8 : 0.45))
+  pop(19.42, 1)
+  tick(21.5)
+  whoosh(21.62, 0.5, 0.2, -0.2, 0.5, 1800)
 
-  // One palette.
-  pop(20.4, 1)
-  tick(22.5)
-  whoosh(22.62, 0.5, 0.2, -0.2, 0.5, 1800)
+  // ⌘E: scratch. A paste, a line typed, then Clear.
+  swell(22.8, 0.6, 0.6)
+  tick(23.05, 1)
+  pop(23.07, 0.6)
+  whoosh(23.3, 0.35, -0.3, 0.3, 0.35, 2400)
+  tick(23.36, 0.6)
+  for (let i = 0; i < 18; i++) tick(23.8 + i / 22 + (i % 3) * 0.004, 0.22)
+  tick(25.5, 0.9)
+  whoosh(25.5, 0.45, 0.3, -0.3, 0.5, 1500)
 
   // Speed: the biggest hit before the logo, cars tearing past.
-  swell(24.0, 1.6)
-  roll(23.4, 24.0, 0.9)
-  boom(24.0, 1)
-  crash(24.0)
-  braam(24.0, 'Am', 2.0, 1)
-  braam(25.8, 'Am', 0.8, 0.6)
-  braam(27.0, 'F', 1.2, 0.7)
-  for (const [t, p] of [[24.35, -0.8], [25.05, 0.8], [25.95, -0.7], [26.7, 0.7], [27.55, -0.8], [28.2, 0.8]]) whoosh(t, 0.55, p, -p, 0.6, 3200)
+  swell(26.4, 1.6)
+  roll(25.8, 26.4, 0.9)
+  boom(26.4, 1)
+  crash(26.4)
+  braam(26.4, 'G', 2.0, 1)
+  braam(28.2, 'G', 0.8, 0.6)
+  braam(29.4, 'Am', 1.2, 0.7)
+  for (const [t, p] of [[26.75, -0.8], [27.45, 0.8], [28.35, -0.7], [29.1, 0.7], [29.95, -0.8], [30.6, 0.8]]) whoosh(t, 0.55, p, -p, 0.6, 3200)
 
   // The phone at dusk.
-  crash(28.8, 0.5)
-  whoosh(29.6, 0.6, 0.5, -0.5, 0.6, 2200)
-  tick(30.9, 0.8)
-  sparkle(31.8, [84, 88, 91, 96, 91, 96])
+  crash(31.2, 0.5)
+  whoosh(32.0, 0.6, 0.5, -0.5, 0.6, 2200)
+  tick(33.3, 0.8)
+  sparkle(34.2, [84, 88, 91, 96, 91, 96])
+
+  // Mac. Web. iPhone. One device on each beat.
+  swell(36.0, 1.2)
+  boom(36.0, 0.8)
+  crash(36.0)
+  braam(36.0, 'G', 0.9, 0.8)
+  for (const [t, f] of [[36.6, 130], [37.2, 105]]) {
+    tom(t, f, 0.9)
+    braam(t, 'G', 0.5, 0.6)
+  }
 
   // The montage: a hit on every cut.
-  swell(33.6, 1.2)
-  boom(33.6, 0.7)
-  crash(33.6)
-  for (const [t, c] of [[33.6, 'C'], [34.2, 'C'], [34.8, 'G'], [35.4, 'G']]) braam(t, c, 0.55, 0.75)
+  boom(38.4, 0.7)
+  crash(38.4)
+  for (const [t, c] of [[38.4, 'Am'], [39.0, 'Am'], [39.6, 'F'], [40.2, 'G']]) braam(t, c, 0.55, 0.75)
 
   // Free. Offline. No account. Then the run-up, and a breath of silence.
-  crash(36.0, 0.7)
-  riser(36.0, 38.1, 1)
-  roll(37.2, 38.1, 1)
+  crash(40.8, 0.7)
+  riser(40.8, 42.9, 1)
+  roll(42.0, 42.9, 1)
 
   // The logo.
-  boom(38.4, 1.15)
-  crash(38.4, 1)
-  braam(38.4, 'Am', 3.2, 1)
-  pad(38.4, 40.8, CHORDS.Am.pad, 1.1)
-  bass(38.4, 2.3, 45, 0.7)
+  boom(43.2, 1.15)
+  crash(43.2, 1)
+  braam(43.2, 'Am', 3.2, 1)
+  pad(43.2, 45.6, CHORDS.Am.pad, 1.1)
+  bass(43.2, 2.3, 45, 0.7)
   // OUT NOW.
-  boom(40.8, 0.9)
-  crash(40.8, 0.8)
-  braam(40.8, 'F', 2.4, 0.8)
-  pad(40.8, 43.2, CHORDS.F.pad, 1.1)
-  bass(40.8, 2.3, 41, 0.6)
-  for (let b = 17; b < 20; b++) arp(b * BAR, chordAt(b), { amp: 0.6, rate: 0.3 })
-  pad(43.2, 46.4, CHORDS.C.pad, 1)
-  bass(43.2, 3, 48, 0.5)
-  sparkle(43.2, [84, 88, 91, 96])
+  boom(45.6, 0.9)
+  crash(45.6, 0.8)
+  braam(45.6, 'F', 2.4, 0.8)
+  pad(45.6, 48.0, CHORDS.F.pad, 1.1)
+  bass(45.6, 2.3, 41, 0.6)
+  for (let b = 19; b < 21; b++) arp(b * BAR, chordAt(b), { amp: 0.6, rate: 0.3 })
+  pad(48.0, DURATION, CHORDS.C.pad, 1)
+  bass(48.0, 2.4, 48, 0.5)
+  sparkle(48.0, [84, 88, 91, 96])
 
   // The kick pumps everything else.
   kicks.sort((a, b) => a - b)
@@ -635,11 +649,11 @@ export async function renderScore() {
 
   // The breath before the logo, and the fade at the end.
   master.gain.setValueAtTime(1, 0)
-  master.gain.setValueAtTime(1, 38.08)
-  master.gain.linearRampToValueAtTime(0, 38.11)
-  master.gain.setValueAtTime(0, 38.37)
-  master.gain.linearRampToValueAtTime(1, 38.39)
-  master.gain.setValueAtTime(1, 44.0)
+  master.gain.setValueAtTime(1, 42.88)
+  master.gain.linearRampToValueAtTime(0, 42.91)
+  master.gain.setValueAtTime(0, 43.17)
+  master.gain.linearRampToValueAtTime(1, 43.19)
+  master.gain.setValueAtTime(1, 48.2)
   master.gain.linearRampToValueAtTime(0, DURATION - 0.05)
 
   const buf = await ctx.startRendering()

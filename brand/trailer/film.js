@@ -8,12 +8,12 @@
  */
 import { Sky } from './sky.js'
 import * as W from './world.js'
-import { macMarkup, drawMac, phoneMarkup, drawPhone } from './ui.js'
+import { macMarkup, drawMac, drawNotes, webMarkup, phoneMarkup, drawPhone } from './ui.js'
 
 export const FPS = 30
 export const BPM = 100
 export const BEAT = 60 / BPM
-export const DURATION = 46.4
+export const DURATION = 50.4
 
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x)
 const ease = (x) => { const t = clamp01(x); return t * t * (3 - 2 * t) }
@@ -82,21 +82,53 @@ const DAY = {
     { at: 12.6, do: 'check', id: 'r2' },
     { at: 14.9, do: 'select', id: 'r3' },
     { at: 15.6, do: 'tomorrow', id: 'r3', dur: 0.85 },
-    { at: 19.9, do: 'caret', id: 'r4' },
-    { at: 20.4, do: 'palette' },
+    { at: 19.22, do: 'caret', id: 'r4' },
+    { at: 19.42, do: 'palette' },
     {
-      at: 20.66, do: 'query', text: 'move to fri', cps: 11, resultsAfter: 9,
+      at: 19.66, do: 'query', text: 'move to fri', cps: 11, resultsAfter: 9,
       results: [
         { icon: 'cal', label: 'Move to Fri, Jul 17', hint: 'in 6 days' },
         { icon: 'cal', label: 'Go to Fri, Jul 17', hint: 'in 6 days' },
         { icon: 'search', label: 'Search for “move to fri”' }
       ]
     },
-    { at: 22.5, do: 'pick' },
-    { at: 22.68, do: 'close' },
-    { at: 22.7, do: 'move', id: 'r4', toast: 'Moved to Fri, Jul 17' }
+    { at: 21.5, do: 'pick' },
+    { at: 21.68, do: 'close' },
+    { at: 21.7, do: 'move', id: 'r4', toast: 'Moved to Fri, Jul 17' }
   ]
 }
+
+/** Scratch, opened with ⌘E: a text to Sam pasted in, finished, then cleared. */
+const SCRATCH = {
+  at: 23.05,
+  script: [
+    { at: 23.35, do: 'paste', lines: ['Hey Sam, out on the water till 6.', 'Dinner tomorrow at 8 still works. Bringing limes.'] },
+    { at: 23.8, do: 'type', text: 'Gate code is 4471.', cps: 22 },
+    { at: 25.5, do: 'clear' }
+  ]
+}
+
+/** What the browser shows: a day of its own, since the web app doesn't sync yet. */
+const WEB_DAY = {
+  date: 'Monday, July 13',
+  next: 'Tuesday, July 14',
+  title: 'Today',
+  today: [
+    { id: 'w0', kind: 'text', text: 'Back to it. Inbox first, then the long run.' },
+    { id: 'w1', kind: 'todo', text: 'Book the ferry for August', done: true },
+    { id: 'w2', kind: 'todo', text: 'Send Sam the beach photos' },
+    { id: 'w3', kind: 'todo', text: 'Renew the boat registration' },
+    { id: 'w4', kind: 'bullet', text: 'Next weekend' },
+    { id: 'w5', kind: 'bullet', depth: 1, text: 'kayaks' },
+    { id: 'w6', kind: 'bullet', depth: 1, text: 'the sandbar at low tide' }
+  ],
+  tomorrow: [
+    { id: 'w7', kind: 'todo', text: 'Dentist at 9:30' },
+    { id: 'w8', kind: 'text', text: 'Pay the slip fee' }
+  ],
+  script: []
+}
+const WEB_ADDRESS = 'usecue.today'
 
 /* ------------------------------------------------------------------ Titles */
 
@@ -110,18 +142,23 @@ const CUES = [
   { at: 12.6, until: 14.32, text: 'Check it off.', size: 150, top: 800, keys: ['⌘', '↩'], keysTop: 680, scrim: 'bottom' },
   { at: 14.6, until: 15.52, text: 'Not today?', size: 150, top: 150, left: true },
   { at: 15.6, until: 19.0, text: 'Tomorrow.', size: 150, top: 150, left: true, keys: ['⌘', 'D'], keysTop: 320 },
-  { at: 20.4, until: 21.72, text: 'One palette.', size: 140, top: 850, keys: ['⌘', 'K'], keysTop: 732, scrim: 'bottom' },
-  { at: 21.8, until: 23.9, text: 'It knows dates.', size: 140, top: 850, scrim: 'bottom' },
-  { at: 24.12, until: 25.72, text: '240 ms', size: 330, kicker: 'Launch to typing' },
-  { at: 25.8, until: 27.0, text: '1.5 ms', size: 330, kicker: 'Keystroke to screen' },
-  { at: 27.0, until: 28.7, text: 'Fast, or it isn’t done.', size: 150 },
-  { at: 29.0, until: 31.62, text: 'On your iPhone', size: 136, top: 400, left: true, under: 'Swipe it to tomorrow' },
-  { at: 31.8, until: 33.5, text: 'Synced in a second', size: 136, top: 400, left: true, under: 'Sync is optional, and free' },
-  { at: 33.6, until: 34.16, text: 'Find anything.', size: 120, top: 910, style: 'cut' },
-  { at: 34.2, until: 34.76, text: 'Every shortcut.', size: 120, top: 910, style: 'cut' },
-  { at: 34.8, until: 35.36, text: 'Notes too.', size: 120, top: 910, style: 'cut' },
-  { at: 35.4, until: 35.98, text: 'Light or dark.', size: 120, top: 910, style: 'cut' },
-  { at: 36.3, until: 37.95, text: 'Free. Offline. No account.', size: 130 }
+  { at: 19.42, until: 20.72, text: 'One palette.', size: 140, top: 850, keys: ['⌘', 'K'], keysTop: 732, scrim: 'bottom' },
+  { at: 20.8, until: 22.7, text: 'It knows dates.', size: 140, top: 850, scrim: 'bottom' },
+  { at: 22.95, until: 24.55, text: 'Scratch, for everything else.', size: 130, top: 860, keys: ['⌘', 'E'], keysTop: 744, scrim: 'bottom' },
+  { at: 24.6, until: 26.3, text: 'Paste it. Fix it. Clear it.', size: 130, top: 860, scrim: 'bottom' },
+  { at: 26.52, until: 28.12, text: '240 ms', size: 330, kicker: 'Launch to typing' },
+  { at: 28.2, until: 29.4, text: '1.5 ms', size: 330, kicker: 'Keystroke to screen' },
+  { at: 29.4, until: 31.1, text: 'Fast, or it isn’t done.', size: 150 },
+  { at: 31.4, until: 34.02, text: 'On your iPhone', size: 136, top: 400, left: true, under: 'Swipe it to tomorrow' },
+  { at: 34.2, until: 35.9, text: 'Synced in a second', size: 136, top: 400, left: true, under: 'Sync is optional, and free' },
+  { at: 36.02, until: 36.58, text: 'Mac.', size: 140, top: 64 },
+  { at: 36.6, until: 37.18, text: 'Mac. Web.', size: 140, top: 64 },
+  { at: 37.2, until: 38.3, text: 'Mac. Web. iPhone.', size: 140, top: 64 },
+  { at: 38.4, until: 38.96, text: 'Find anything.', size: 120, top: 910, style: 'cut' },
+  { at: 39.0, until: 39.56, text: 'Every shortcut.', size: 120, top: 910, style: 'cut' },
+  { at: 39.6, until: 40.16, text: 'Move to any date.', size: 120, top: 910, style: 'cut' },
+  { at: 40.2, until: 40.78, text: 'Light or dark.', size: 120, top: 910, style: 'cut' },
+  { at: 41.1, until: 42.75, text: 'Free. Offline. No account.', size: 130 }
 ]
 
 /* ------------------------------------------------------------------ Shots */
@@ -167,9 +204,21 @@ function sheen(k, pos, warm = 0) {
   ].join(',')
 }
 
-function placePhone({ cx, cy, rx = 0, ry = 0, rz = 0, s = 1, width = 520, swipe = 0, close = 0 }) {
+/** Places the browser window the web app runs in, like placeMac. */
+function placeWeb({ cx = 960, cy = 540, z = 0, rx = 0, ry = 0, rz = 0, s = 1, zoom = 1, opacity = 1 }) {
+  const rig = $('#web-rig')
+  rig.classList.remove('hidden')
+  const w = 1000 * zoom, h = 744 * zoom
+  rig.style.transformOrigin = `${w / 2}px ${h / 2}px`
+  rig.style.transform = `translate3d(${cx - w / 2}px, ${cy - h / 2}px, ${z}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg) scale(${s})`
+  rig.style.opacity = opacity
+  return { zoom }
+}
+
+function placePhone({ cx, cy, rx = 0, ry = 0, rz = 0, s = 1, width = 520, swipe = 0, close = 0, opacity = 1 }) {
   const rig = $('#phone-rig')
   rig.classList.remove('hidden')
+  rig.style.opacity = opacity
   drawPhone($('#phone'), { swipe, close, width })
   const w = width + 36, h = (2868 / 1320) * width + 36
   rig.style.transformOrigin = `${w / 2}px ${h / 2}px`
@@ -316,22 +365,10 @@ const SHOTS = [
     }
   },
   {
-    // Night over the bay, fireworks, the skyline in neon.
-    name: 'city', start: 19.2, end: 20.4,
+    // ⌘K at night, the bay behind it: "move to fri".
+    name: 'palette', start: 19.2, end: 22.8,
     draw(t) {
       const a = t - 19.2
-      const u = a / 1.2
-      setSky('bay', { ...NIGHT, uT: t, uCam: [0, 0, 1, 0.4], uExpo: 1.0, uGrade: 1, uHorizon: 0.33, uPan: 0.6 + 0.1 * u, uWater: 1, uMoon: 0.7 })
-      cityExtras(t, 0.6 + 0.1 * u, 0.33)
-      W.palm(paint, palms[2], { x: 1780 + 40 * u, y: 1160, h: 980, lean: -0.2, t, color: '#040307' })
-      bars(0)
-    }
-  },
-  {
-    // ⌘K over the city: "move to fri".
-    name: 'palette', start: 20.4, end: 24.0,
-    draw(t) {
-      const a = t - 20.4
       const u = a / 3.6
       setSky('bay', { ...NIGHT, uT: t, uCam: [0, 0, 1, 0.4], uExpo: 1.0, uGrade: 1, uHorizon: 0.3, uPan: 0.75 + 0.12 * u, uWater: 1, uMoon: 0 }, 0.35, 4)
       cityExtras(t, 0.75 + 0.12 * u, 0.3, true)
@@ -345,10 +382,28 @@ const SHOTS = [
     }
   },
   {
-    // The causeway at night, lights streaking: how fast it is.
-    name: 'speed', start: 24.0, end: 28.8,
+    // ⌘E: scratch, over the night traffic. Paste, finish the line, clear.
+    name: 'scratch', start: 22.8, end: 26.4,
     draw(t) {
-      const a = t - 24.0
+      const a = t - 22.8
+      const u = a / 3.6
+      setSky('bay', { ...NIGHT, uT: t, uCam: [0, 0, 1, 0.4], uExpo: 1.1, uGrade: 1, uHorizon: 0.5, uPan: 0.1 + 0.02 * a, uWater: 1, uMoon: 0 }, 0.3, 6)
+      W.soft(paint, 18, (c) => W.highway(c, a + 9, traffic, { horizon: 540, speed: 22, exposure: 0.7, palms }), 0.3)
+      const view = placeMac({
+        cx: 960 - 30 * u, cy: 785 + 15 * u, z: 90 * u,
+        rx: 8 - 3 * u, ry: -8 + 6 * u, rz: 0,
+        s: 1, zoom: 1.9, theme: 'dark'
+      })
+      if (t < SCRATCH.at) drawMac($('#mac'), DAY, t, view)
+      else drawNotes($('#mac'), SCRATCH, t, view)
+      sheen(0.25, mix(10, 70, u))
+    }
+  },
+  {
+    // The causeway at night, lights streaking: how fast it is.
+    name: 'speed', start: 26.4, end: 31.2,
+    draw(t) {
+      const a = t - 26.4
       setSky('bay', { ...NIGHT, uT: t, uCam: [0, 0, 1, 0.4], uExpo: 1.1, uGrade: 1, uHorizon: 0.5, uPan: 0.3 + a * 0.02, uWater: 1, uMoon: 0.5 }, 0.6)
       W.highway(paint, a + 3, traffic, { horizon: 540, speed: 34, shake: 1.2, exposure: 1.0, palms })
       W.flare(fx, 960, 545, 0.25, { streak: 1.2, ghosts: 0 })
@@ -356,9 +411,9 @@ const SHOTS = [
   },
   {
     // The iPhone at dusk: a swipe to tomorrow.
-    name: 'phone', start: 28.8, end: 33.6,
+    name: 'phone', start: 31.2, end: 36.0,
     draw(t) {
-      const a = t - 28.8
+      const a = t - 31.2
       const u = a / 4.8
       setSky('ocean', ocean(DUSK, { t: t + 60, yaw: -0.1, pitch: 0.12, height: 8, fov: 0.4, sun: [0.25, -0.012] }), 0.25, 5)
       W.bokeh(paint, t, { seed: 21, count: 20, colors: [[255, 120, 150], [255, 160, 100], [160, 120, 255]], alpha: 0.28, size: [30, 110] })
@@ -369,10 +424,29 @@ const SHOTS = [
     }
   },
   {
-    // Four quick cuts, one a beat: the rest of the app.
-    name: 'montage', start: 33.6, end: 36.0,
+    // Mac, web, iPhone: one on each beat, as the words land.
+    name: 'platforms', start: 36.0, end: 38.4,
     draw(t) {
-      const a = t - 33.6
+      const a = t - 36.0
+      const u = a / 2.4
+      setSky('ocean', ocean(DUSK, { t: t + 64, yaw: 0.04, pitch: 0.1, height: 8, fov: 0.4, sun: [0.08, -0.01] }), 0.25, 6)
+      W.bokeh(paint, t, { seed: 33, count: 22, colors: [[255, 120, 150], [255, 170, 110], [150, 120, 255]], alpha: 0.26, size: [30, 120] })
+      const arrive = (at) => easeOut(seg(a, at, at + 0.4))
+      const kMac = arrive(0), kWeb = arrive(0.6), kPhone = arrive(1.2)
+      const mac = placeMac({ cx: 520 - 15 * u, cy: 610 + 340 * (1 - kMac), z: -60 + 50 * u, rx: 5, ry: 14 - 3 * u, s: 1, zoom: 0.84, opacity: kMac })
+      drawMac($('#mac'), DAY, t, mac)
+      sheen(0.6, mix(-10, 60, u))
+      const web = placeWeb({ cx: 1425 + 15 * u, cy: 600 + 340 * (1 - kWeb), z: -60 + 50 * u, rx: 5, ry: -14 + 3 * u, zoom: 0.84, opacity: kWeb })
+      drawMac($('#web'), WEB_DAY, t, { ...web, theme: 'dark' })
+      placePhone({ cx: 965, cy: 720 + 420 * (1 - kPhone), rx: 4, ry: -2 + 2 * u, rz: 0, s: 1, width: 270, opacity: kPhone })
+      W.flare(fx, 1700, 30, 0.35, { streak: 0.6, ghosts: 0.2, warm: [255, 140, 170] })
+    }
+  },
+  {
+    // Four quick cuts, one a beat: the rest of the app.
+    name: 'montage', start: 38.4, end: 40.8,
+    draw(t) {
+      const a = t - 38.4
       const i = Math.min(3, Math.floor(a / 0.6))
       const b = a - i * 0.6
       const bgs = [
@@ -395,9 +469,9 @@ const SHOTS = [
   },
   {
     // The sun on the horizon, letterboxed again: free, offline, no account.
-    name: 'golden', start: 36.0, end: 38.4,
+    name: 'golden', start: 40.8, end: 43.2,
     draw(t) {
-      const a = t - 36.0
+      const a = t - 40.8
       const u = a / 2.4
       const cam = [0.0, 0.03, 4 + 0.8 * u, 0.36 - 0.03 * u]
       const sun = [0.02, 0.012 - 0.008 * u]
@@ -408,14 +482,14 @@ const SHOTS = [
       W.birds(paint, t, { count: 5, seed: 13, from: [1900, 300], to: [300, 230], dur: 7, size: 11, color: '#190a14' })
       W.flare(fx, s.x, s.y, 1, { streak: 1.2, ghosts: 1 })
       bars(easeOut(a / 0.5))
-      black(seg(t, 37.95, 38.1))
+      black(seg(t, 42.75, 42.9))
     }
   },
   {
     // The end card on Night: the lockup, then out now.
-    name: 'logo', start: 38.4, end: DURATION,
+    name: 'logo', start: 43.2, end: DURATION,
     draw(t) {
-      const a = t - 38.4
+      const a = t - 43.2
       const L = $('#logo')
       L.classList.remove('hidden')
       const g = L.querySelector('.glow').getContext('2d')
@@ -619,11 +693,12 @@ export const FILM = {
     traffic = W.makeTraffic(17)
 
     $('#mac').innerHTML = macMarkup() + '<div class="sheen"></div>'
+    $('#web').innerHTML = webMarkup(WEB_ADDRESS) + '<div class="mac-edge"></div>'
     $('#phone').innerHTML = phoneMarkup('')
     const imgs = [
       ['/docs/images/search.png', 2192, 1592],
       ['/docs/images/shortcuts.png', 2192, 2112],
-      ['/docs/images/notes.png', 2192, 1592],
+      ['/docs/images/move-to-date.png', 2192, 1592],
       ['/docs/images/week-dark.png', 2192, 1592]
     ]
     shows = imgs.map(([src, w, h]) => {
@@ -659,14 +734,14 @@ export const FILM = {
   seek(t) {
     clear(paint)
     clear(fx)
-    for (const id of ['#mac-rig', '#phone-rig', '#montage', '#logo']) $(id).classList.add('hidden')
+    for (const id of ['#mac-rig', '#web-rig', '#phone-rig', '#montage', '#logo']) $(id).classList.add('hidden')
     $('#gl').classList.add('hidden')
     bars(0)
     black(0)
     const shot = this.shotAt(t)
     shot.draw(t)
     drawTitles(t)
-    flash(t, [[4.8, 0.2, 0.85], [12.0, 0.1, 0.5], [19.2, 0.12, 0.4], [24.0, 0.16, 0.8], [28.8, 0.12, 0.5], [33.6, 0.1, 0.7], [34.2, 0.08, 0.5], [34.8, 0.08, 0.5], [35.4, 0.08, 0.5], [36.0, 0.12, 0.6], [38.4, 0.22, 0.9]])
+    flash(t, [[4.8, 0.2, 0.85], [12.0, 0.1, 0.5], [19.2, 0.12, 0.5], [22.8, 0.1, 0.35], [26.4, 0.16, 0.8], [31.2, 0.12, 0.5], [36.0, 0.12, 0.6], [38.4, 0.1, 0.7], [39.0, 0.08, 0.5], [39.6, 0.08, 0.5], [40.2, 0.08, 0.5], [40.8, 0.12, 0.6], [43.2, 0.22, 0.9]])
     if (sky) sky.gl.finish()
     return shot.name
   }
