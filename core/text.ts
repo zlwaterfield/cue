@@ -6,8 +6,11 @@
 
 const COMBINING = /[̀-ͯ]/
 
+/** ASCII has no accents and lowercases one for one, so most lines skip the walk below. */
+const isASCII = (text: string): boolean => /^[\x00-\x7f]*$/.test(text)
+
 export function fold(text: string): string {
-  return foldWithMap(text).folded
+  return isASCII(text) ? text.toLowerCase() : foldWithMap(text).folded
 }
 
 export function foldWithMap(text: string): { folded: string; map: number[] } {
@@ -37,14 +40,15 @@ export function searchTerms(query: string): string[] {
 /** Ranges in the original text matching any of the terms, merged and sorted. */
 export function matchRanges(text: string, terms: string[]): Array<[number, number]> {
   if (!terms.length) return []
-  const { folded, map } = foldWithMap(text)
+  // Without a map, folded characters are where they were.
+  const { folded, map } = isASCII(text) ? { folded: text.toLowerCase(), map: null } : foldWithMap(text)
   const ranges: Array<[number, number]> = []
   for (const term of terms) {
     let from = 0
     for (;;) {
       const at = folded.indexOf(term, from)
       if (at === -1) break
-      ranges.push([map[at], map[at + term.length]])
+      ranges.push(map ? [map[at], map[at + term.length]] : [at, at + term.length])
       from = at + Math.max(term.length, 1)
     }
   }
