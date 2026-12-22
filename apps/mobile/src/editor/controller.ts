@@ -1,15 +1,15 @@
 import { Keyboard, Share, type TextInputInstance } from 'react-native'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
-import { addDays, friendlyDate, todayISO } from '@shared/dates'
+import { addDays, todayISO } from '@shared/dates'
 import * as ops from '@shared/editor/ops'
 import { dropTarget, subtreeEnd } from '@shared/editor/geometry'
 import { rollover } from '@shared/editor/rollover'
 import { addShared } from '@shared/editor/share'
-import { Tx } from '@shared/editor/tx'
-import { revert, UndoManager, type SelectionSnapshot, type UndoEntry } from '@shared/editor/undo'
+import { EditorSession, type CommitOptions, type EditFocus } from '@shared/editor/session'
+import type { Tx } from '@shared/editor/tx'
+import type { SelectionSnapshot } from '@shared/editor/undo'
 import { uuidv7 } from '@shared/ids'
-import { movedToTodayLabel } from '@shared/looseEnds'
 import { linesToMarkdown, parseMarkdownLines } from '@shared/markdown'
 import { isNotePage, neighborNote, SCRATCH } from '@shared/notes'
 import type { ISODate, Item, ItemType } from '@shared/types'
@@ -25,25 +25,9 @@ import { DayLayout } from './layout'
  * behaves the same way on both. React renders state; this decides what happens.
  */
 
-type Focus = { id: string; start: number; end?: number } | null | void
-
 interface Caret {
   start: number
   end: number
-}
-
-/** Markdown typed at the start of a line formats it, like on the Mac. */
-const AUTOFORMAT: Record<ItemType, Array<[RegExp, ItemType, boolean]>> = {
-  text: [
-    [/^(?:- ?)?\[ ?\] $/, 'todo', false],
-    [/^(?:- ?)?\[[xX]\] $/, 'todo', true],
-    [/^[-*•] $/, 'bullet', false]
-  ],
-  bullet: [
-    [/^\[ ?\] $/, 'todo', false],
-    [/^\[[xX]\] $/, 'todo', true]
-  ],
-  todo: []
 }
 
 function commonPrefix(a: string, b: string): number {
@@ -64,7 +48,30 @@ export interface Scroller {
 }
 
 export class Editor {
-  readonly undo = new UndoManager()
+  /** Edits, undo and the toasts about them: the same as on the Mac. */
+  private readonly session = new EditorSession(itemStore, {
+    today: () => ui.get().today,
+    snapshot: () => this.snapshot(),
+    render: (write) => write(),
+    land: (focus, before) => {
+      if (!focus) return before
+      if ('kind' in focus) {
+        this.restore(focus)
+        return focus
+      }
+      const { id, start, end = start } = focus
+      this.focus(id, start, end)
+      return { kind: 'text', id, start, end }
+    },
+    restore: (snapshot) => {
+      this.restore(snapshot)
+      this.leaveEmptyNote()
+    },
+    showToast,
+    dismissToast,
+    offersUndo: () => !!ui.get().toast?.undo
+  })
+  readonly undo = this.session.undo
   private inputs = new Map<string, TextInputInstance>()
   private carets = new Map<string, Caret>()
   private pending: { id: string; start: number; end: number } | null = null
@@ -72,7 +79,6 @@ export class Editor {
   /** Each day's blank last line has an id ready, so typing into it turns it into that item. */
   private ghosts = new Map<ISODate, string>()
   private layouts = new Map<ISODate, DayLayout>()
-  private toastEntry: UndoEntry | undefined
   /**
    * Markdown that just became formatting ("- " → a bullet), until the input shows the
    * shorter text. React Native drops a text change that crosses a keystroke in flight, so
@@ -97,8 +103,7 @@ export class Editor {
    * ids, no caret, no page left on a day from the previous account.
    */
   private reset(): void {
-    this.undo.clear()
-    this.toastEntry = undefined
+    this.session.clear()
     this.ghosts.clear()
     this.layouts.clear()
     this.carets.clear()
@@ -201,7 +206,7 @@ export class Editor {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
     // With the note gone, scratch is the page left to show.
     if (date !== SCRATCH) void this.goTo(SCRATCH)
-    this.announce(date === SCRATCH ? 'Scratch cleared' : `Deleted “${title}”`)
+    this.session.announce(date === SCRATCH ? 'Scratch cleared' : `Deleted “${title}”`)
   }
 
   /** A whole page as Markdown, to the share sheet (which has Copy). */
@@ -349,65 +354,26 @@ export class Editor {
   /* ====================================================== Transactions */
 
   /** Run an edit as one undoable step: stage it in a draft, commit it, then place the caret. */
-  commit(label: string, fn: (tx: Tx) => Focus, options: { coalesce?: string; before?: SelectionSnapshot; animate?: ISODate } = {}): boolean {
-    const before = options.before ?? this.snapshot()
-    const tx = new Tx(itemStore)
-    const result = fn(tx)
-    const changes = tx.netChanges()
-    if (!changes.length && !result) return false
-    if (options.animate) this.layout(options.animate).animateNextChange()
-    if (changes.length) itemStore.commit(changes.map((c) => c.after))
-    if (result) this.focus(result.id, result.start, result.end ?? result.start)
-    if (changes.length) {
-      if (ui.get().toast?.undo) dismissToast()
-      this.undo.record({
-        label,
-        changes,
-        selectionBefore: before,
-        selectionAfter: result ? { kind: 'text', id: result.id, start: result.start, end: result.end ?? result.start } : before,
-        coalesceKey: options.coalesce,
-        at: Date.now()
-      })
-    }
-    return changes.length > 0
+  commit(label: string, fn: (tx: Tx) => EditFocus, options?: CommitOptions): boolean {
+    return this.session.commit(label, fn, options)
   }
 
   undoAction(): void {
-    const entry = this.undo.popUndo()
-    if (!entry) return
-    dismissToast()
-    this.replay(entry, 'undo')
+    this.session.undoAction()
   }
 
   redoAction(): void {
-    const entry = this.undo.popRedo()
-    if (!entry) return
-    this.replay(entry, 'redo')
-  }
-
-  /** Reverse (or redo) only what the entry changed, leaving newer edits from other devices alone. */
-  private replay(entry: UndoEntry, direction: 'undo' | 'redo'): void {
-    const records = revert(entry.changes, direction, itemStore)
-    if (!records.length) {
-      showToast('Already changed on another device')
-      return
-    }
-    itemStore.commit(records)
-    // Lands only on a line that's still there.
-    this.restore(direction === 'undo' ? entry.selectionBefore : entry.selectionAfter)
-    this.leaveEmptyNote()
+    this.session.redoAction()
   }
 
   /** The toast's Undo: only undoes the action it announced. */
   undoToast(): void {
-    dismissToast()
-    if (this.toastEntry && this.undo.top() === this.toastEntry) this.undoAction()
-    this.toastEntry = undefined
+    this.session.undoToast()
   }
 
-  private announce(message: string): void {
-    showToast(message, { undo: true })
-    this.toastEntry = this.undo.top()
+  /** For `commit`: the day's lines glide to where the change puts them. */
+  private animated(date: ISODate): CommitOptions {
+    return { onWrite: () => this.layout(date).animateNextChange() }
   }
 
   /**
@@ -423,19 +389,7 @@ export class Editor {
     const caret = this.carets.get(id) ?? { start: record.text.length, end: record.text.length }
     this.leave(id)
     Keyboard.dismiss()
-    if (record.deleted) {
-      this.undo.record({
-        label: 'Delete',
-        changes: [{ before: { ...record, deleted: false }, after: record }],
-        selectionBefore: { kind: 'text', id, ...caret },
-        selectionAfter: { kind: 'none' },
-        at: Date.now()
-      })
-      this.announce('Deleted on another device')
-    } else {
-      const label = friendlyDate(record.date, ui.get().today).replace(/^(Today|Tomorrow|Yesterday)$/, (m) => m.toLowerCase())
-      showToast(`Moved to ${label} on another device`)
-    }
+    this.session.goneElsewhere(record, { kind: 'text', id, ...caret }, { kind: 'none' })
   }
 
   /* ============================================================ Typing */
@@ -487,22 +441,13 @@ export class Editor {
   }
 
   private autoformat(id: string, previous: string, text: string): void {
-    const item = itemStore.get(id)
-    if (!item || text.length !== previous.length + 1) return
-    const typedAt = commonPrefix(previous, text)
-    for (const [pattern, type, done] of AUTOFORMAT[item.type]) {
-      const prefix = text.slice(0, typedAt + 1)
-      if (!pattern.test(prefix)) continue
-      this.undo.seal()
-      // No caret placement: the input keeps the caret's distance from the end of the line,
-      // which is right after the marker that just went away.
-      this.commit(type === 'todo' ? 'Format as to-do' : 'Format as bullet', (tx) => {
-        tx.update(id, { type, done, text: text.slice(prefix.length) })
-      })
-      this.stripped.set(id, prefix)
-      Haptics.selectionAsync()
-      return
-    }
+    if (text.length !== previous.length + 1) return
+    // No caret placement: the input keeps the caret's distance from the end of the line,
+    // which is right after the marker that just went away.
+    const marker = this.session.autoformat(id, commonPrefix(previous, text) + 1, { place: false })
+    if (!marker) return
+    this.stripped.set(id, marker)
+    Haptics.selectionAsync()
   }
 
   /** Pasted lines become items, nested the way they were written. */
@@ -649,34 +594,12 @@ export class Editor {
       return next
     })
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
-    this.announce('Deleted')
+    this.session.announce('Deleted')
   }
 
   async moveTo(id: string, date: ISODate): Promise<void> {
-    const item = itemStore.get(id)
-    if (!item) return
-    const today = ui.get().today
-    if (item.date === date) {
-      showToast(`Already on ${friendlyDate(date, today)}`)
-      return
-    }
-    const before = this.snapshot()
-    await itemStore.ensureLoaded([date])
-    if (!itemStore.get(id)) return
-    const focused = ui.get().focusedId === id
-    const next = focused ? this.neighborAfterRemoval(id) : null
-    const moved = this.commit(
-      'Move',
-      (tx) => {
-        const roots = ops.moveToDate(tx, [id], date)
-        return roots.length ? next : null
-      },
-      { before }
-    )
-    if (!moved) return
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-    const label = friendlyDate(date, today).replace(/^(Today|Tomorrow|Yesterday)$/, (m) => m.toLowerCase())
-    this.announce(`Moved to ${label}`)
+    const moved = await this.session.moveToDate([id], date, () => (ui.get().focusedId === id ? this.neighborAfterRemoval(id) : null))
+    if (moved) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
   }
 
   /** Move to tomorrow, or a day later if the line is already there or beyond. */
@@ -696,17 +619,12 @@ export class Editor {
 
   /** Move earlier to-dos (with what's under them) to the end of today, leaving the caret alone. */
   async pullToToday(ids: string[]): Promise<void> {
-    const today = ui.get().today
-    await itemStore.ensureLoaded([today])
-    const live = ids.filter((id) => itemStore.get(id))
-    const moved = this.commit('Move', (tx) => void ops.moveToDate(tx, live, today), { animate: today })
-    if (!moved) return
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-    this.announce(movedToTodayLabel(live.length))
+    const moved = await this.session.pullToToday(ids, this.animated(ui.get().today))
+    if (moved) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
   }
 
   /** The line the caret moves to when the focused line leaves the page. */
-  private neighborAfterRemoval(id: string): Focus {
+  private neighborAfterRemoval(id: string): EditFocus {
     const item = itemStore.get(id)!
     const rows = itemStore.outline(item.date)
     const index = rows.findIndex((r) => r.id === id)
@@ -759,7 +677,7 @@ export class Editor {
     if (!target) return
     const { parentId, after } = target
     const caret = ui.get().focusedId === id ? { id, ...this.caretOf(id) } : null
-    this.commit('Move', (tx) => (ops.dropAt(tx, [id], date, parentId, after) ? caret : null), { animate: date })
+    this.commit('Move', (tx) => (ops.dropAt(tx, [id], date, parentId, after) ? caret : null), this.animated(date))
   }
 }
 

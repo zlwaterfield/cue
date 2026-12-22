@@ -205,3 +205,8 @@ export function friendlyDate(date: ISODate, today: ISODate): string {
   if (parts(today).year !== year) return `${MONTHS[month - 1].slice(0, 3)} ${day}, ${year}`
   return shortDate(date)
 }
+
+/** `friendlyDate` inside a sentence: "Moved to tomorrow", "Moved to Fri, Mar 6". */
+export function dayInSentence(date: ISODate, today: ISODate): string {
+  return friendlyDate(date, today).replace(/^(Today|Tomorrow|Yesterday)$/, (day) => day.toLowerCase())
+}

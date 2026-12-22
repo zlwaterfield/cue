@@ -80,6 +80,7 @@ Scripts in `apps/desktop/scripts/`: `dev.mjs`, `release.mjs` (sign, notarize, st
    editor/ops.ts   structural operations (pure functions over a draft)
    editor/tx.ts    Tx: draft transaction over the store
    editor/undo.ts  UndoManager and revert: application-level undo
+   editor/session.ts  EditorSession: commit, undo, Undo toasts, autoformat, moves
    editor/geometry.ts  drop placement for touch drag and drop
    editor/rollover.ts  midnight while the iPhone app stays open
    looseEnds.ts    unfinished to-dos from the last 30 days, shown on Today
@@ -127,7 +128,7 @@ lifecycle on the phone ([apps/mobile/README.md](../apps/mobile/README.md)).
    rest work the same way). The trailing blank line (`GhostRow` in `DaySection.tsx`) calls
    `onGhostInput`, which creates the item.
 2. **Controller.** `onItemInput` calls `controller.commit('Typing', tx => tx.update(id, { text }), { coalesce: 'text:<id>' })`.
-   `commit` opens a `Tx` over `itemStore` (`core/editor/tx.ts`) and runs the edit, which is
+   `EditorSession.commit` (`core/editor/session.ts`) opens a `Tx` over `itemStore` (`core/editor/tx.ts`) and runs the edit, which is
    either a `tx` call or an operation from `core/editor/ops.ts`. It takes `tx.netChanges()`,
    applies them with `itemStore.commit(...)` inside `flushSync`, places the caret, and
    records an `UndoEntry` in `UndoManager` (`core/editor/undo.ts`). Typing runs coalesce by
@@ -235,7 +236,7 @@ Deno. Its tests are the Mac's unit tests.
 | --- | --- | --- |
 | Add a command or shortcut | `core/commands.ts` (`COMMANDS`), then its `case` in `EditorController.execute` (`apps/desktop/src/renderer/src/editor/controller.ts`). A `notes.*` command goes to `runNotesCommand` in `renderer/src/notes/actions.ts` instead. Put it in a menu in `apps/desktop/src/main/menu.ts` (`buildMenu`). An icon goes in `ui/icons.tsx`. | The palette (`ui/Palette.tsx`), keymap (`editor/keys.ts`, `commandFor`) and ⌘/ sheet (`ShortcutsSheet` in `ui/Sheets.tsx`) read `COMMANDS` themselves. Only `Mod+` shortcuts become menu accelerators (`toAccelerator`). Check the "Keyboard and menus" rules below. |
 | Change an editing operation | `core/editor/ops.ts`, and `core/editor/tx.ts` if a draft needs a new primitive. Wire keys in `onItemKeyDown` / `onBlockKeyDown` (Mac) and `apps/mobile/src/editor/controller.ts` (iPhone). | Both apps and the MCP tools run these. Test in `apps/desktop/tests/unit/ops.test.ts`, with undo in `undo.test.ts`. |
-| Change undo | `core/editor/undo.ts` (`UndoManager`, `revert`, `GROUPS`) and `commit` / `replay` in each controller. | |
+| Change undo, typed Markdown, or moving lines to a day | `core/editor/session.ts` (`EditorSession`: `commit`, `replay`, `announce`, `autoformat`, `moveToDate`) and `core/editor/undo.ts` (`UndoManager`, `revert`, `GROUPS`). What differs on each screen is the `EditorView` each controller passes it. | Test in `apps/desktop/tests/unit/session.test.ts` and `undo.test.ts`. |
 | Add an item field | `Item` in `core/types.ts`. In `core/repository.ts`: `validateItem`, `COLUMNS`, `ItemRow`, `toItem`, `write`, `sameContent` and `isTextOnlyChange`. Also `Tx.create` / `Tx.netChanges` (`core/editor/tx.ts`) and `GROUPS` in `undo.ts`. | Also needs a SQLite migration (next row) and a server migration. The server side is the `items` table, `sync_push` and `sync_pull` in a new `supabase/migrations/<timestamp>_*.sql`, plus the column lists in `SupabaseSync.pullDates` (`core/sync/supabase.ts`) and `COLUMNS` in `core/mcp/notes.ts`. Then `core/portability.ts` / `core/markdown.ts` if export should carry it. |
 | Change the SQLite schema | Append a new entry to `MIGRATIONS` in `core/sqlite.ts`. Never edit an old one. | Both apps run `migrate` at open. A database newer than the app refuses to open. Tests: `repository.test.ts`. |
 | Add a bridge (IPC) method | Its type in `CueBridge` (`core/types.ts`), the `ipcRenderer` call in `apps/desktop/src/preload/index.ts`, `ipcMain.handle(...)` in `registerIpc` (`apps/desktop/src/main/index.ts`), and the stand-in in `MemoryBackend` (`renderer/src/data/backend.ts`). | Keep it narrow and typed. Coerce arguments in main (`String(url)`). Main-to-renderer events use `broadcast(channel, …)` and a `subscribe` in the preload. |

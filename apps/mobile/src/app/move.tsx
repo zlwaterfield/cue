@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import { SymbolView, type SFSymbol } from 'expo-symbols'
-import { addDays, friendlyDate, nextWeekday, shortDate, startOfWeek } from '@shared/dates'
+import { addDays, dayInSentence, nextWeekday, shortDate, startOfWeek } from '@shared/dates'
 import type { ISODate } from '@shared/types'
 import { useStore } from '../core/store'
 import { ui } from '../core/ui'
@@ -45,7 +45,7 @@ export default function MoveSheet() {
     <ScrollView contentContainerStyle={styles.sheet} keyboardShouldPersistTaps="handled">
       <SheetTitle title="Move to…" />
       <Text style={[styles.subject, { color: c.text2 }]} numberOfLines={2}>
-        {item.text.trim() || 'Empty line'} · now on {friendlyDate(item.date, today).replace(/^(Today|Tomorrow|Yesterday)$/, (m) => m.toLowerCase())}
+        {item.text.trim() || 'Empty line'} · now on {dayInSentence(item.date, today)}
       </Text>
       <View style={[styles.list, { backgroundColor: c.bgSubtle }]}>
         {choices.map((choice, i) => (

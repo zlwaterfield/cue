@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { parseDateInput } from '@shared/dateParse'
-import { friendlyDate, namedMoveDays, shortDate } from '@shared/dates'
+import { dayInSentence, namedMoveDays, shortDate } from '@shared/dates'
 import type { ISODate } from '@shared/types'
 import { controller } from '../editor/controller'
 import { fuzzyScore } from '../lib/fuzzy'
@@ -105,7 +105,7 @@ function MoveTo() {
   }
 
   const placeholder = 'Move to… try “fri”, “next mon”, “oct 31”'
-  const from = source ? friendlyDate(source, today).replace(/^(Today|Tomorrow|Yesterday)$/, (m) => m.toLowerCase()) : null
+  const from = source ? dayInSentence(source, today) : null
 
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && controller.closeOverlay()}>
