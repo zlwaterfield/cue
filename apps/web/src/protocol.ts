@@ -54,6 +54,8 @@ export interface WorkerApi
   verifyCode(email: string, code: string): Promise<SyncResult>
   startAppleSignIn(redirectTo: string): Promise<{ ok: true; url: string } | { ok: false; error: string }>
   finishAppleSignIn(code: string): Promise<SyncResult>
+  /** Give up a sign-in the server hasn't answered yet. */
+  cancelSignIn(): Promise<void>
   syncNow(): Promise<SyncResult>
   /** These two take the notes off this browser as well. */
   signOut(): Promise<void>

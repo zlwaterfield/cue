@@ -142,7 +142,7 @@ export interface SyncBridge {
    * empty error if cancelled (`cancelSignIn`).
    */
   signInWithApple(): Promise<SyncResult>
-  /** Stop waiting for the browser. */
+  /** Give up a sign-in, whether it waits for the browser or for the server to check a code. */
   cancelSignIn(): void
   /** Offline, this fails with "Offline. Changes will sync when you’re back online." */
   syncNow(): Promise<SyncResult>

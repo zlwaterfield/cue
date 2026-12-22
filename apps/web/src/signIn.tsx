@@ -130,7 +130,7 @@ function SignInPage({ bridge, account, finishing, onWithoutAccount }: SignInPage
             <button className="button is-quiet" onClick={() => form.sendCode(step.email)} disabled={!!busy}>
               {busy === 'send' ? 'Sending…' : 'Send a New Code'}
             </button>
-            <button className="button is-quiet" onClick={() => form.go({ kind: 'email' })}>
+            <button className="button is-quiet" onClick={() => form.leave({ kind: 'email' })}>
               Use a Different Email
             </button>
           </div>
