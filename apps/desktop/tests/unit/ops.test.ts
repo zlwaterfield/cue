@@ -4,7 +4,7 @@ import type { Backend } from '../../src/renderer/src/data/backend'
 import * as ops from '@shared/editor/ops'
 import { Tx } from '@shared/editor/tx'
 import { ItemStore } from '@shared/itemStore'
-import type { LineSpec } from '@shared/markdown'
+import { parseMarkdownLines, type LineSpec } from '@shared/markdown'
 import { noteLink } from '@shared/notes'
 import { buildOutline } from '@shared/outline'
 import type { Item, ItemType } from '@shared/types'
@@ -255,6 +255,16 @@ describe('Paste', () => {
     const empty = store.outline(DAY)[1].id
     run((tx) => ops.pasteLines(tx, empty, 0, 0, [{ depth: 0, type: 'todo', done: true, text: 'done thing' }]))
     expect(render(store)).toBe('a\n[x] done thing')
+  })
+
+  it('gives the first line the blank line’s id when pasting there on the phone', async () => {
+    await setup('a')
+    const [first, ...rest] = parseMarkdownLines('# Title\n\n- one\n  - [ ] two\nend')
+    let created: string[] = []
+    run((tx) => void (created = ops.insertLinesAfter(tx, DAY, null, [{ ...first, id: 'blank' }, ...rest])))
+    expect(render(store)).toBe('a\n# Title\n- one\n  [ ] two\nend')
+    expect(created[0]).toBe('blank')
+    expect(store.get(created[3])!.text).toBe('end')
   })
 })
 
