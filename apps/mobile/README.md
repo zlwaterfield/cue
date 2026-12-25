@@ -152,8 +152,9 @@ Markdown, where Copy is), and Clear or Delete (Undo is in the toast). The Today 
   native module (`modules/cue-native`) that focuses the line with the caret at the touched
   character. The line being edited takes its own touches, so the loupe and selection work
   as usual, and can still be lifted by its marker. It still swipes: the swipe's gesture
-  watches its touches too and takes them once a finger moves sideways straight away. A
-  finger that rests first (250 ms) or a selected range is left to the text view.
+  watches its touches too and takes them once a finger moves sideways, however slowly, as
+  long as it started moving straight away. A finger that stays put first (within 4 pt for
+  250 ms) or a selected range is left to the text view.
 - **Drag runs on the UI thread** (Reanimated worklets; the geometry is in
   `../../core/editor/geometry.ts`). JavaScript is involved only when the line is dropped,
   and the drop is the Mac's `dropAt`.

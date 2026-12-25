@@ -24,11 +24,13 @@ import { swipe, SWIPE_ACT, SWIPE_HOME, swipeDeleteDistance, type SwipeKind } fro
 
 const LIFT_DELAY = 340
 /**
- * On the line being edited, a finger that rests this long before it moves sideways is
- * reaching for the caret or the loupe, so it doesn't swipe. The loupe takes about half a
- * second; a swipe starts moving at once.
+ * On the line being edited, a finger that rests this long before it moves is reaching for
+ * the caret or the loupe, so it doesn't swipe. The loupe takes about half a second; a
+ * swipe starts moving at once, however slowly it goes on.
  */
 const CARET_HOLD = 250
+/** How far a finger can drift from where it landed and still be resting. */
+const REST_SLOP = 4
 /** Where a line not in its day's layout waits, out of sight. */
 const HIDDEN = -10_000
 
@@ -281,20 +283,26 @@ export const Row = memo(function Row({
   // The line being edited swipes too, but leaves the text view what is its own: a
   // selection's handles, and a finger that rests before it moves (the caret, the loupe).
   const [selecting, setSelecting] = useState(false)
-  const touchedAt = useSharedValue(0)
+  const press = useSharedValue({ at: 0, x: 0, y: 0, moved: false })
   const swipeGesture = usePanGesture({
     enabled: !ghost && !(focused && selecting),
     activeOffsetX: [-14, 14],
     failOffsetY: [-12, 12],
-    onTouchesDown: () => {
+    onTouchesDown: (e) => {
       'worklet'
-      touchedAt.value = Date.now()
+      const t = e.allTouches[0]
+      if (e.allTouches.length === 1 && t) press.value = { at: Date.now(), x: t.absoluteX, y: t.absoluteY, moved: false }
     },
     onTouchesMove: (e) => {
       'worklet'
       // BEGAN: the finger is down but hasn't swiped yet. The touch arrives before the
-      // swipe checks its offsets, so failing here comes first.
-      if (focused && e.state === State.BEGAN && Date.now() - touchedAt.value > CARET_HOLD) GestureStateManager.fail(e.handlerTag)
+      // swipe checks its offsets, so failing here comes first. Once the finger has left
+      // where it landed, it's moving, and the swipe is its own however slow.
+      const p = press.value
+      const t = e.allTouches[0]
+      if (!focused || p.moved || e.state !== State.BEGAN || !t) return
+      if (Date.now() - p.at > CARET_HOLD) GestureStateManager.fail(e.handlerTag)
+      else if ((t.absoluteX - p.x) ** 2 + (t.absoluteY - p.y) ** 2 > REST_SLOP ** 2) press.value = { ...p, moved: true }
     },
     onActivate: () => {
       'worklet'
