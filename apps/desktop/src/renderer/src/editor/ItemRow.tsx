@@ -1,10 +1,12 @@
-import { memo, useCallback, useLayoutEffect, useRef } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ISODate } from '@shared/types'
 import { controller } from './controller'
 import { getOffsets, setOffsets } from './dom'
 import { updateLinks } from './highlights'
 import { useIsEditing, useIsSelected, useItem, useSelectionDepth } from './hooks'
+import { FormattedText } from './FormattedText'
 import { LinkLine, NoteLine } from './LinkLine'
+import { formatLine, lineKind } from '@shared/formatting'
 import { soleLink } from '@shared/links'
 import { soleNote } from '@shared/notes'
 import * as ops from '@shared/editor/ops'
@@ -17,9 +19,21 @@ import { beginItemDrag, beginTextPointer } from './pointer'
  *
  * A line that is only a link shows its page instead (`LinkLine`) while it isn't being
  * edited, and one that links to a note shows the note (`NoteLine`); the editable waits
- * behind, out of the layout, for the caret to arrive.
+ * behind, out of the layout, for the caret to arrive. So does the editable of a line with
+ * Markdown in it, which shows formatted (`FormattedText`) until it's edited.
  */
-export const ItemRow = memo(function ItemRow({ id, depth, date }: { id: string; depth: number; date: ISODate }) {
+export const ItemRow = memo(function ItemRow({
+  id,
+  depth,
+  date,
+  code
+}: {
+  id: string
+  depth: number
+  date: ISODate
+  /** Between ``` fences, where Markdown is only text. */
+  code: boolean
+}) {
   const item = useItem(id)
   const selected = useIsSelected(id)
   const bandDepth = useSelectionDepth(id, date)
@@ -49,6 +63,9 @@ export const ItemRow = memo(function ItemRow({ id, depth, date }: { id: string; 
 
   useLayoutEffect(() => () => updateLinks(id, null), [id])
 
+  const type = item?.type ?? 'text'
+  const formatted = useMemo(() => (editing || code ? null : formatLine(text, type)), [editing, code, text, type])
+
   if (!item) return null
 
   const toggle = (e: React.MouseEvent): void => {
@@ -64,6 +81,10 @@ export const ItemRow = memo(function ItemRow({ id, depth, date }: { id: string; 
   const link = editing ? null : soleLink(text)
   const note = editing ? null : soleNote(text)
   if (link || note) classes.push('is-link')
+  else if (formatted) classes.push('is-formatted')
+  // A heading keeps its size while it's edited, so the page doesn't move under the caret.
+  const kind = code ? 'text' : lineKind(text, type)
+  if (kind !== 'text') classes.push(`is-${kind}`)
 
   const style = { '--depth': depth, ...(bandDepth !== null && { '--sel-depth': bandDepth }) } as React.CSSProperties
 
@@ -105,6 +126,7 @@ export const ItemRow = memo(function ItemRow({ id, depth, date }: { id: string; 
         onCompositionStart={() => controller.onCompositionStart()}
         onCompositionEnd={(e) => controller.onCompositionEnd(id, e.currentTarget)}
       />
+      {formatted && !link && !note ? <FormattedText id={id} date={date} text={text} line={formatted} /> : null}
       {link ? <LinkLine id={id} date={date} url={link} /> : null}
       {note ? <NoteLine id={id} date={date} note={note} /> : null}
     </div>

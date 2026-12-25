@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom'
 import { COMMANDS_BY_ID } from '@shared/commands'
+import { toggleMark, type Mark } from '@shared/formatting'
 import { uuidv7 } from '@shared/ids'
 import { addDays, friendlyDate, namedMoveDays, nextWeekday, startOfWeek, todayISO, weekViewDates } from '@shared/dates'
 import { collectLooseEnds, looseEndsRange, movedToTodayLabel } from '@shared/looseEnds'
@@ -162,6 +163,8 @@ class EditorController {
     if (!el) return
     scrollIntoViewIfNeeded(el)
     el.focus({ preventScroll: true })
+    // A formatted line shows its editable now, for the caret to be placed in.
+    flushSync(() => {})
     placeCaretAtX(el, x, line)
     const offsets = getOffsets(el)
     this.noteFocus(id, offsets?.start ?? 0, offsets?.end ?? 0)
@@ -830,6 +833,28 @@ class EditorController {
     if (e.type === 'cut') this.deleteTargets(ids, 'Cut')
   }
 
+  /** Bold or italic, on the selected text, or on what's typed next. */
+  private format(mark: Mark): void {
+    const selection = ui.get().selection
+    if (selection.kind !== 'text') return
+    const { id } = selection
+    const { start, end } = this.lastText?.id === id ? this.lastText : { start: 0, end: 0 }
+    this.undo.seal()
+    this.commit('Format', (tx) => {
+      if (isGhost(id)) {
+        const date = ghostDate(id)
+        const item = tx.create({ date, text: mark + mark })
+        tx.place([item.id], date, null, 'end')
+        return { id: item.id, start: mark.length }
+      }
+      const item = tx.get(id)
+      if (!item) return null
+      const next = toggleMark(item.text, start, end, mark)
+      tx.update(id, { text: next.text })
+      return { id, start: next.start, end: next.end }
+    })
+  }
+
   /* ============================================================ Commands */
 
   execute(id: string, source: 'key' | 'menu' | 'palette' = 'palette'): void {
@@ -915,6 +940,10 @@ class EditorController {
         }
         if (id === 'edit.undo') this.undoAction()
         else this.redoAction()
+        return
+      case 'format.bold':
+      case 'format.italic':
+        this.format(id === 'format.bold' ? '**' : '*')
         return
       case 'item.create':
         this.createItem()

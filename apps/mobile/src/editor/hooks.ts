@@ -1,5 +1,6 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { diffDays } from '@shared/dates'
+import { codeLines } from '@shared/formatting'
 import type { Row } from '@shared/outline'
 import type { ISODate, Item } from '@shared/types'
 import { itemStore, sync } from '../core/app'
@@ -17,6 +18,21 @@ export function useItem(id: string): Item | undefined {
 export function useOutline(date: ISODate): Row[] {
   const subscribe = useCallback((l: () => void) => itemStore.subscribeDate(date, l), [date])
   return useSyncExternalStore(subscribe, () => itemStore.outline(date))
+}
+
+/** The page's lines between ``` fences (`codeLines`), following edits to any of its lines. */
+export function useCodeLines(rows: Row[]): Set<string> {
+  const subscribe = useCallback(
+    (l: () => void) => {
+      const offs = rows.map((row) => itemStore.subscribeItem(row.id, l))
+      return () => offs.forEach((off) => off())
+    },
+    [rows]
+  )
+  const ids = useMemo(() => rows.map((row) => row.id), [rows])
+  // One string, so it compares equal while nothing changed.
+  const found = useSyncExternalStore(subscribe, () => codeLines(ids, (id) => itemStore.get(id)?.text ?? '').join())
+  return useMemo(() => new Set(found ? found.split(',') : []), [found])
 }
 
 /**
