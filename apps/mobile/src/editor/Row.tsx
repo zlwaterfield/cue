@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Linking, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native'
-import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
+import { GestureDetector, GestureStateManager, State, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
 import Animated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import * as Haptics from 'expo-haptics'
@@ -23,6 +23,12 @@ import { Marker } from './Marker'
 import { swipe, SWIPE_ACT, SWIPE_HOME, swipeDeleteDistance, type SwipeKind } from './Swipe'
 
 const LIFT_DELAY = 340
+/**
+ * On the line being edited, a finger that rests this long before it moves sideways is
+ * reaching for the caret or the loupe, so it doesn't swipe. The loupe takes about half a
+ * second; a swipe starts moving at once.
+ */
+const CARET_HOLD = 250
 /** Where a line not in its day's layout waits, out of sight. */
 const HIDDEN = -10_000
 
@@ -109,6 +115,9 @@ const dropped = (date: ISODate, id: string, index: number, depth: number): void 
  *  - tap the text: edit there            - tap a bullet: make it a to-do
  *  - tap a box: complete / reopen        - long press: lift, then drag (sideways nests)
  *  - swipe right: to-do, then done       - swipe left: tomorrow; further: delete
+ *
+ * The line being edited swipes too, as long as nothing in it is selected and the finger
+ * moves at once: a finger that rests first, or a selection's handles, belong to the text.
  *
  * A line that is only a link shows its page instead (`LinkLine`) while it isn't being
  * edited, and one that links to a note shows the note (`NoteLine`). Tapping the page (or
@@ -269,10 +278,24 @@ export const Row = memo(function Row({
   /* -------------------------------------------------------------- Swipe */
 
   const deleteAt = swipeDeleteDistance(width)
+  // The line being edited swipes too, but leaves the text view what is its own: a
+  // selection's handles, and a finger that rests before it moves (the caret, the loupe).
+  const [selecting, setSelecting] = useState(false)
+  const touchedAt = useSharedValue(0)
   const swipeGesture = usePanGesture({
-    enabled: !ghost && !focused,
+    enabled: !ghost && !(focused && selecting),
     activeOffsetX: [-14, 14],
     failOffsetY: [-12, 12],
+    onTouchesDown: () => {
+      'worklet'
+      touchedAt.value = Date.now()
+    },
+    onTouchesMove: (e) => {
+      'worklet'
+      // BEGAN: the finger is down but hasn't swiped yet. The touch arrives before the
+      // swipe checks its offsets, so failing here comes first.
+      if (focused && e.state === State.BEGAN && Date.now() - touchedAt.value > CARET_HOLD) GestureStateManager.fail(e.handlerTag)
+    },
     onActivate: () => {
       'worklet'
       swipe.id.value = id
@@ -379,8 +402,8 @@ export const Row = memo(function Row({
           {/* A line that isn't being edited takes touches as a whole ("box-only"), so they come
               to this row's gestures: tap, lift, swipe. The tap is passed on with the caret
               where it landed. The line being edited takes its own touches, so the caret,
-              selection and loupe work as usual. (Its input stays interactive either way,
-              which it must be to take focus.) */}
+              selection and loupe work as usual; only a swipe, once it starts, takes them
+              back. (Its input stays interactive either way, which it must be to take focus.) */}
           <View style={styles.body} collapsable={false} pointerEvents={focused ? 'auto' : 'box-only'}>
             <TextInput
               ref={setRef}
@@ -389,7 +412,11 @@ export const Row = memo(function Row({
                 typed.current = value
                 editor.onChangeText(id, date, value)
               }}
-              onSelectionChange={(e) => editor.onSelection(id, e.nativeEvent.selection)}
+              onSelectionChange={(e) => {
+                const { selection } = e.nativeEvent
+                setSelecting(selection.start !== selection.end)
+                editor.onSelection(id, selection)
+              }}
               onSubmitEditing={() => editor.onSubmit(id)}
               onKeyPress={(e) => {
                 if (e.nativeEvent.key === 'Backspace') editor.onBackspace(id, date)

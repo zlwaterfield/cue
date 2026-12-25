@@ -83,6 +83,7 @@ day. Not yet: Split View on each side, the open display in portrait, and an iPad
 | Tap a box | Complete or reopen (the whole marker column takes the tap, the margin beside it too) |
 | Swipe right | Text or bullet → to-do → done (and back) |
 | Swipe left | Move to tomorrow (Undo in the toast); keep going past 2/3 of the width to delete (it turns red) |
+| Swipe the line you're editing | The same, and the keyboard stays up: the caret goes to the next line when this one leaves. Not while text in it is selected, or if your finger rests before it moves (that's the caret's) |
 | Swipe the page, off the lines | Left for the next day, right for the previous one |
 | Long-press, then drag | Reorder, taking children along. Drag sideways to nest or un-nest, one level at a time, within what the outline allows. A finger already moving sideways is a swipe, not a lift |
 | Toolbar floating above the keyboard | ☐ to-do and • bullet (tap the lit one for plain text), outdent, indent, undo, move to another day, link a note (or type @ on an empty line), hide the keyboard |
@@ -150,7 +151,9 @@ Markdown, where Copy is), and Clear or Delete (Undo is in the toast). The Today 
   (`pointerEvents="box-only"`), so long press and swipes are free. A tap is passed to a small
   native module (`modules/cue-native`) that focuses the line with the caret at the touched
   character. The line being edited takes its own touches, so the loupe and selection work
-  as usual, and can still be lifted by its marker.
+  as usual, and can still be lifted by its marker. It still swipes: the swipe's gesture
+  watches its touches too and takes them once a finger moves sideways straight away. A
+  finger that rests first (250 ms) or a selected range is left to the text view.
 - **Drag runs on the UI thread** (Reanimated worklets; the geometry is in
   `../../core/editor/geometry.ts`). JavaScript is involved only when the line is dropped,
   and the drop is the Mac's `dropAt`.
