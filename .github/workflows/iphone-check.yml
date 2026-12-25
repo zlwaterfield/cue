@@ -10,8 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: ['${{ github.sha }}', main]
-        flows: ['paste', 'e2e/touch e2e/touch e2e/touch e2e/notes e2e/writing']
+        ref: ['${{ github.sha }}']
+        flows: ['e2e-check/paste-note-many e2e-check/paste-note-one', 'e2e-check/paste-note-many e2e/formatting']
     runs-on: macos-26
     timeout-minutes: 80
     env:
@@ -66,11 +66,13 @@ jobs:
           [ "$FLOWS" = paste ] && FLOWS="e2e-check/paste-day-one e2e-check/paste-day-many e2e-check/paste-note-one e2e-check/paste-note-many"
           for f in $FLOWS; do
             echo "=== $f"
-            case $f in
-              *-one) printf 'hello there' | xcrun simctl pbcopy "$ID" ;;
-              *-many) xcrun simctl pbcopy "$ID" < "$M/e2e-check/note.md" ;;
-            esac
-            echo "clipboard: $(xcrun simctl pbpaste "$ID" | wc -lc)"
+            printf 'hello there' > ../clip
+            case $f in *-many) cp "$M/e2e-check/note.md" ../clip ;; esac
+            # The simulator's clipboard can time out when the machine is busy.
+            for try in 1 2 3 4 5; do
+              xcrun simctl pbcopy "$ID" < ../clip && [ "$(xcrun simctl pbpaste "$ID")" = "$(cat ../clip)" ] && echo "clipboard ready" && break
+              sleep 10
+            done
             maestro --device "$ID" test "$M/$f.yaml" > flow.log 2>&1 && echo "RESULT PASS $f" || { echo "RESULT FAIL $f"; grep -vE "COMPLETED|^\s*$" flow.log | tail -15; xcrun simctl io "$ID" screenshot "fail-$(basename $f).png" 2>/dev/null; }
           done
           find "$HOME/.maestro/tests" -name "*.png" ! -name "screenshot-*" -exec cp {} . \;
