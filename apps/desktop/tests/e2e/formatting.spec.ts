@@ -77,3 +77,16 @@ test('bold and italic from the keyboard, and undo', async () => {
   await page.keyboard.press('ControlOrMeta+z')
   expect(await focusedText(page)).toBe('**abc**')
 })
+
+test('bold straight after selecting uses the new selection', async () => {
+  const { page } = cue
+  await page.keyboard.type('one two')
+  // In one go, before the page has been told that the selection changed.
+  await page.evaluate(() => {
+    const text = document.activeElement!.firstChild!
+    getSelection()!.setBaseAndExtent(text, 0, text, 3)
+    const mac = navigator.platform.includes('Mac')
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', metaKey: mac, ctrlKey: !mac, bubbles: true, cancelable: true }))
+  })
+  expect(await focusedText(page)).toBe('**one** two')
+})

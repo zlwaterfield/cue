@@ -835,10 +835,10 @@ class EditorController {
 
   /** Bold or italic, on the selected text, or on what's typed next. */
   private format(mark: Mark): void {
-    const selection = ui.get().selection
+    // The selection as it is now: `lastText` hears of a change a moment after it's made.
+    const selection = this.snapshot()
     if (selection.kind !== 'text') return
-    const { id } = selection
-    const { start, end } = this.lastText?.id === id ? this.lastText : { start: 0, end: 0 }
+    const { id, start, end } = selection
     this.undo.seal()
     this.commit('Format', (tx) => {
       if (isGhost(id)) {

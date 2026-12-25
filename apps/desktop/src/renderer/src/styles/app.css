@@ -732,6 +732,11 @@ button:focus-visible {
   cursor: text;
 }
 
+.row.is-done .formatted a {
+  color: inherit;
+  text-decoration-line: underline line-through;
+}
+
 .formatted a.f-strike {
   text-decoration-line: underline line-through;
 }
