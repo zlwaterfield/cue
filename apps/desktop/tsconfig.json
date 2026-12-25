@@ -17,11 +17,13 @@
     "types": ["node"],
     "paths": {
       "@shared/*": ["../../core/*"],
-      // The shared core is outside this folder, so TypeScript would look for the packages it
+      "@shared-react/*": ["../../core-react/*"],
+      // The shared code is outside this folder, so TypeScript would look for the packages it
       // imports beside it. They belong to this app; keep them pointed here.
       "@supabase/supabase-js": ["./node_modules/@supabase/supabase-js"],
-      "fractional-indexing": ["./node_modules/fractional-indexing"]
+      "fractional-indexing": ["./node_modules/fractional-indexing"],
+      "react": ["./node_modules/@types/react"]
     }
   },
-  "include": ["../../core", "src", "tests", "electron.vite.config.mts", "vitest.config.mts", "playwright.config.ts"]
+  "include": ["../../core", "../../core-react", "src", "tests", "electron.vite.config.mts", "vitest.config.mts", "playwright.config.ts"]
 }

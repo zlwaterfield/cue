@@ -1,12 +1,12 @@
 import { isTextOnlyChange, type Repository } from '../repository'
 import type { Item, SignInMethod, SyncResult, SyncState } from '../types'
-import { errorMessage, OfflineError, SessionError, SyncEngine, SyncError, type SessionEnd, type SyncTransport } from './engine'
+import { errorMessage, OfflineError, SessionError, SyncEngine, SyncError, type EngineTiming, type SessionEnd, type SyncTransport } from './engine'
 import { DELETE_FAILED, SIGN_IN_FAILED, SYNC_OFFLINE } from './status'
 import type { Account, SessionStore, SupabaseSync, SyncConfig } from './supabase'
 
 /**
- * Sync's lifecycle and the state the UI shows, on the Mac (in the main process) and on the
- * web (in the storage worker). Sync is off by default. Until someone signs in, this class
+ * Sync's lifecycle and the state the UI shows, on the Mac (in the main process), on the web
+ * (in the storage worker) and on the iPhone (behind `apps/mobile/src/core/sync.ts`). Sync is off by default. Until someone signs in, this class
  * does nothing: the Supabase client isn't loaded and nothing touches the network. Cue on
  * one Mac works exactly the same either way.
  */
@@ -16,7 +16,9 @@ export type SyncClient = Pick<
   SupabaseSync,
   'sendCode' | 'verifyCode' | 'appleSignInUrl' | 'exchangeCode' | 'onSignedOut' | 'checkSession' | 'signOut' | 'deleteAccount' | 'listen' | 'unlisten'
 > &
-  SyncTransport
+  SyncTransport &
+  /** Only the iPhone uses these. */
+  Partial<Pick<SupabaseSync, 'signInWithApple' | 'setForeground'>>
 
 /** The browser coming back from Apple's page (`apps/desktop/src/main/sync/browserReturn.ts`). */
 export interface BrowserReturn {
@@ -41,6 +43,10 @@ export interface SyncServiceOptions {
   here: string
   /** Encrypts the stored session (the macOS Keychain via `safeStorage`). */
   cipher?: { encrypt(text: string): string; decrypt(text: string): string }
+  /** Where the session is kept instead of the database (the iPhone's Keychain). */
+  sessions?: SessionStore
+  /** How soon edits go out, where the engine's own timing doesn't suit. */
+  timing?: Partial<EngineTiming>
   onState: (state: SyncState) => void
   onRemoteChanges: (items: Item[]) => void
   /** Sign in with Apple in the browser: opens Apple's page, and waits for it to come back. */
@@ -64,6 +70,8 @@ const ACCOUNT = 'sync_account'
 /** The account this database last synced with; switching accounts re-uploads everything. */
 const SYNCED_WITH = 'sync_user'
 const CURSOR = 'sync_cursor'
+/** The first download of this account to this device hasn't finished, even across relaunches. */
+const JOINING = 'sync_joining'
 /** The session the server ended, kept so Settings can still offer to sign in again after a restart. */
 const ENDED = 'sync_ended'
 const SESSION_PREFIX = 'sync_session:'
@@ -80,6 +88,8 @@ const CHECK_EVERY = 30_000
  * reads would otherwise keep saying "Synced just now".
  */
 const VERIFY_EVERY = 30 * 60_000
+
+const NO_SERVER = 'Sync isn’t available in this build.'
 
 const endedMessage = (reason: SessionEnd, here: string): string =>
   reason === 'expired'
@@ -98,14 +108,29 @@ export class SyncService {
   private shownPending = 0
   /** Sign in with Apple, while it waits for the browser. */
   private browserSignIn: BrowserReturn | null = null
-  /** Counts Sign in with Apple attempts; Cancel moves it on, so a late answer is ignored. */
-  private signInAttempt = 0
+  /** Sign-ins that can make a session (a code, or Apple), numbered as they start. */
+  private signInsStarted = 0
+  /** Every sign-in numbered up to this was cancelled (`cancelSignIn`): its late answer is ignored. */
+  private cancelledThrough = 0
+  /** A cancelled sign-in forgetting its session. The next sign-in waits for it, so it can't forget that one's. */
+  private forgetting: Promise<void> = Promise.resolve()
+  /** The first download hasn't finished: this engine's first sync completes it. */
+  private joining = false
+  private recent = false
+  /** Whether the app is on screen, where that matters (`setForeground`). */
+  private foreground: boolean | null = null
+  private readonly sessions: SessionStore
+  /** Resolves once an engine has started (`begin`). */
+  private readonly engineStarted: Promise<void>
+  private markEngineStarted: () => void = () => {}
 
   constructor(
     private readonly repo: Repository,
     private readonly options: SyncServiceOptions
   ) {
     this.ended = this.readEnded()
+    this.sessions = options.sessions ?? this.metaSessions()
+    this.engineStarted = new Promise((resolve) => (this.markEngineStarted = resolve))
   }
 
   /** The account this device is signed in to, known before `start` has loaded anything. */
@@ -120,7 +145,7 @@ export class SyncService {
     const stored = this.readAccount()
     if (!stored) {
       // Signed out, or a sign-in was abandoned part-way: keep no session for it.
-      for (const key of SESSION_KEYS) this.repo.deleteMeta(SESSION_PREFIX + key)
+      for (const key of SESSION_KEYS) this.sessions.remove(key)
       return
     }
     if (!this.options.config) return
@@ -150,6 +175,14 @@ export class SyncService {
     }
   }
 
+  /**
+   * How far the first download of this account to this device has got. `recent`: today ± 7
+   * days have already arrived.
+   */
+  download(): { downloading: boolean; recent: boolean } {
+    return { downloading: !!this.engine && !this.engine.lastSyncedAt && this.joining, recent: this.recent }
+  }
+
   /* ----------------------------------------------------------- Triggers */
 
   /**
@@ -177,11 +210,15 @@ export class SyncService {
     if ((engine.status === 'offline' || engine.status === 'error') && this.repo.pendingCount() !== this.shownPending) this.emit()
   }
 
-  /** Cue came back to the front, the Mac woke up, or the browser came back online. */
-  resume(): void {
+  /**
+   * Cue came back to the front, the Mac woke up, or the browser came back online. With
+   * `missed`, hints can't have arrived meanwhile (a suspended iPhone app), so pull however
+   * recent the last sync is.
+   */
+  resume({ missed = false } = {}): void {
     const engine = this.engine
     if (!engine) return
-    const stale = !engine.lastSyncedAt || Date.now() - engine.lastSyncedAt > STALE_AFTER
+    const stale = missed || !engine.lastSyncedAt || Date.now() - engine.lastSyncedAt > STALE_AFTER
     if (stale || engine.status === 'offline' || engine.status === 'error') void engine.sync().catch(() => {})
     if (stale) this.verifySession()
   }
@@ -200,6 +237,26 @@ export class SyncService {
       new Promise((resolve) => (timer = setTimeout(resolve, timeout)))
     ])
     clearTimeout(timer)
+  }
+
+  /**
+   * Bring this device up to date with the server, waiting at most `ms`, before acting on
+   * something the server may already have. Resolves either way: offline, or with sync
+   * off, what's here is all there is to go on.
+   */
+  async catchUp(ms: number): Promise<void> {
+    if (!this.signedInAs()) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const waited = new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))
+    const synced = this.engineStarted.then(() => this.engine?.sync()).catch(() => {})
+    await Promise.race([synced, waited])
+    clearTimeout(timer)
+  }
+
+  /** The app came on or off screen, where the session can only be kept fresh while it's on. */
+  setForeground(foreground: boolean): void {
+    this.foreground = foreground
+    void this.loaded().then((client) => client?.setForeground?.(foreground))
   }
 
   async syncNow(): Promise<SyncResult> {
@@ -223,9 +280,11 @@ export class SyncService {
   }
 
   async verifyCode(email: string, code: string): Promise<SyncResult> {
+    const current = ++this.signInsStarted
     return attempt(async () => {
       const client = await this.connect()
-      await this.signedIn(await client.verifyCode(email.trim(), code.replace(/\s+/g, '')))
+      await this.forgetting
+      await this.finishSignIn(current, await client.verifyCode(email.trim(), code.replace(/\s+/g, '')))
     }, SIGN_IN_FAILED)
   }
 
@@ -236,36 +295,49 @@ export class SyncService {
    */
   async signInWithApple(): Promise<SyncResult> {
     this.cancelSignIn()
-    const attempt = this.signInAttempt
+    const current = ++this.signInsStarted
     let pending: BrowserReturn | null = null
     try {
-      const browser = this.options.browser
-      if (!browser) throw new SyncError('Sign in with Apple isn’t available here.')
-      // Listen first, so Cancel works from the very start.
-      pending = this.browserSignIn = await browser.awaitReturn()
-      const client = await this.connect()
-      await browser.open(await client.appleSignInUrl(pending.url))
-      const code = await pending.code
-      const account = await client.exchangeCode(code)
-      if (attempt !== this.signInAttempt) {
-        // Cancelled while the server answered: forget the session it just made.
-        await client.signOut().catch((error) => console.error('Sign out failed', error))
-        throw new SignInCancelled()
-      }
-      await this.signedIn(account)
-      return { ok: true }
-    } catch (error) {
-      if (error instanceof SignInCancelled) return { ok: false, error: '' }
-      return { ok: false, error: errorMessage(error, SIGN_IN_FAILED) }
+      return await attempt(async () => {
+        const browser = this.options.browser
+        if (!browser) throw new SyncError('Sign in with Apple isn’t available here.')
+        // Listen first, so Cancel works from the very start.
+        pending = this.browserSignIn = await browser.awaitReturn()
+        const client = await this.connect()
+        await this.forgetting
+        await browser.open(await client.appleSignInUrl(pending.url))
+        await this.finishSignIn(current, await client.exchangeCode(await pending.code))
+      }, SIGN_IN_FAILED)
     } finally {
-      pending?.cancel()
-      if (this.browserSignIn === pending) this.browserSignIn = null
+      const done = pending as BrowserReturn | null
+      done?.cancel()
+      if (this.browserSignIn === done) this.browserSignIn = null
     }
   }
 
-  /** Stop Sign in with Apple, whether it's still waiting for the browser or for the server. */
+  /**
+   * Sign in with Apple through the system's own sheet (iPhone). `ask` shows it, and resolves
+   * with Apple's identity token and the nonce whose hash Apple was given. It rejects with
+   * `SignInCancelled`, or with a `SyncError` that says what went wrong.
+   */
+  async signInWithAppleSheet(ask: () => Promise<{ token: string; nonce: string }>): Promise<SyncResult> {
+    if (!this.options.config) return { ok: false, error: NO_SERVER }
+    const current = ++this.signInsStarted
+    return attempt(async () => {
+      const { token, nonce } = await ask()
+      const client = await this.connect()
+      if (!client.signInWithApple) throw new SyncError('Sign in with Apple isn’t available here.')
+      await this.forgetting
+      await this.finishSignIn(current, await client.signInWithApple(token, nonce))
+    }, SIGN_IN_FAILED)
+  }
+
+  /**
+   * Give up signing in, whichever way: an answer still on its way (from the browser, or from
+   * the server) mustn't turn sync on.
+   */
   cancelSignIn(): void {
-    this.signInAttempt += 1
+    this.cancelledThrough = this.signInsStarted
     this.browserSignIn?.cancel()
   }
 
@@ -284,9 +356,11 @@ export class SyncService {
   }
 
   async finishAppleSignIn(code: string): Promise<SyncResult> {
+    const current = ++this.signInsStarted
     return attempt(async () => {
       const client = await this.connect()
-      await this.signedIn(await client.exchangeCode(code))
+      await this.forgetting
+      await this.finishSignIn(current, await client.exchangeCode(code))
     }, SIGN_IN_FAILED)
   }
 
@@ -307,8 +381,9 @@ export class SyncService {
       // Signing in again, to any account, downloads it from the start.
       this.repo.deleteMeta(SYNCED_WITH)
       this.repo.deleteMeta(CURSOR)
+      this.repo.deleteMeta(JOINING)
     }
-    await (await this.loaded())?.signOut().catch((error) => console.error('Sign out failed', error))
+    await this.forgetSession()
   }
 
   async deleteAccount(options?: { removeNotes?: boolean }): Promise<SyncResult> {
@@ -318,22 +393,41 @@ export class SyncService {
     if (!result.ok) return result
     this.repo.deleteMeta(SYNCED_WITH)
     this.repo.deleteMeta(CURSOR)
+    this.repo.deleteMeta(JOINING)
     await this.signOut(options)
     return result
   }
 
   /* ------------------------------------------------------------ Internals */
 
+  /** Turn sync on with the account the server just signed in, unless sign-in was cancelled meanwhile. */
+  private async finishSignIn(current: number, account: Account): Promise<void> {
+    if (current > this.cancelledThrough) return this.signedIn(account)
+    // Forget the session the server just made; nothing was queued or uploaded. Unless a
+    // newer sign-in has started since, or finished: the client's session is that one's now.
+    if (current === this.signInsStarted && !this.account) {
+      this.forgetting = this.forgetSession()
+      await this.forgetting
+    }
+    throw new SignInCancelled()
+  }
+
+  /** Drop the session the client holds. */
+  private async forgetSession(): Promise<void> {
+    await (await this.loaded())?.signOut().catch((error) => console.error('Sign out failed', error))
+  }
+
   private async signedIn(account: Account): Promise<void> {
     if (this.repo.getMeta(SYNCED_WITH) !== account.id) {
       if (this.options.confirmJoin && !(await this.options.confirmJoin(account))) {
         // Forget the session the server just made.
-        await (await this.loaded())?.signOut().catch((error) => console.error('Sign out failed', error))
+        await this.forgetSession()
         throw new SignInCancelled()
       }
       // First sync for this database with this account: upload everything it has.
       this.repo.queueAll()
       this.repo.setMeta(CURSOR, '0')
+      this.repo.setMeta(JOINING, '1')
       this.repo.setMeta(SYNCED_WITH, account.id)
     }
     this.message = null
@@ -348,16 +442,37 @@ export class SyncService {
     this.repo.setMeta(ACCOUNT, JSON.stringify(account))
     this.account = account
     this.setEnded(null)
-    const engine = new SyncEngine(this.repo, client, {
-      onRemoteChanges: (items) => this.options.onRemoteChanges(items),
-      onStatus: (_status, error) => {
-        if (this.engine !== engine) return
-        this.message = error && !(error instanceof OfflineError) ? errorMessage(error) : null
-        this.emit()
-        if (error instanceof SessionError) this.checkSession(client, error.reason)
-      }
-    })
+    // The cursor moves on with every page, so a download cut short by a relaunch is
+    // remembered in meta. Today ± 7 days were stored before the cursor first moved.
+    const cursor = this.repo.getMeta(CURSOR)
+    this.joining = cursor === '0' || this.repo.getMeta(JOINING) === '1'
+    this.recent = cursor !== '0'
+    const engine = new SyncEngine(
+      this.repo,
+      client,
+      {
+        onRemoteChanges: (items) => this.options.onRemoteChanges(items),
+        onRecentReady: () => {
+          if (this.engine !== engine) return
+          this.recent = true
+          this.emit()
+        },
+        onStatus: (_status, error) => {
+          if (this.engine !== engine) return
+          if (this.joining && engine.lastSyncedAt) {
+            this.joining = false
+            this.repo.deleteMeta(JOINING)
+          }
+          this.message = error && !(error instanceof OfflineError) ? errorMessage(error) : null
+          this.emit()
+          if (error instanceof SessionError) this.checkSession(client, error.reason)
+        }
+      },
+      this.options.timing
+    )
     this.engine = engine
+    this.markEngineStarted()
+    if (this.foreground !== null) client.setForeground?.(this.foreground)
     void client.listen(account, (seq) => engine.remoteChange(seq), (live) => engine.setLive(live)).catch((error) => {
       console.error('Sync hints unavailable', error)
       engine.setLive(false)
@@ -400,10 +515,10 @@ export class SyncService {
   /** Load the Supabase client on first use (once, however many calls race to it). */
   private connect(): Promise<SyncClient> {
     const config = this.options.config
-    if (!config) return Promise.reject(new SyncError('Sync isn’t available in this build.'))
+    if (!config) return Promise.reject(new SyncError(NO_SERVER))
     const connect = this.options.connect ?? (async (c, s) => new (await import('./supabase')).SupabaseSync(c, s))
     if (!this.client) {
-      this.client = connect(config, this.sessionStore()).then((client) => {
+      this.client = connect(config, this.sessions).then((client) => {
         // The server ended the session: it expired or was revoked, or the account was
         // deleted elsewhere. Sync stops, every note stays, and Settings offers to sign in again.
         client.onSignedOut((reason) => {
@@ -425,7 +540,8 @@ export class SyncService {
     return (await this.client?.catch(() => null)) ?? null
   }
 
-  private sessionStore(): SessionStore {
+  /** The session in the database's meta, encrypted if there's a cipher. */
+  private metaSessions(): SessionStore {
     const cipher = this.options.cipher
     return {
       get: (key) => {

@@ -1,6 +1,6 @@
 import { todayISO } from '@shared/dates'
 import { DEFAULT_SETTINGS, type ISODate, type Settings } from '@shared/types'
-import { Store } from './store'
+import { Store } from '@shared/store'
 
 export interface Toast {
   id: number

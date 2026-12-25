@@ -69,6 +69,39 @@ test('a network that resets every connection never freezes Cue', async () => {
   server.close()
 })
 
+test('leaving the code step while the code is being checked doesn’t sign in', async () => {
+  // Sends codes, and checks one only when told to.
+  let check: (() => void) | undefined
+  const requests: string[] = []
+  const server = createHttpServer((request, response) => {
+    const path = request.url!.split('?')[0]
+    requests.push(path)
+    const answer = (body: unknown) => response.setHeader('content-type', 'application/json').end(JSON.stringify(body))
+    if (path !== '/auth/v1/verify') return void answer({})
+    const user = { id: 'user', aud: 'authenticated', email: 'typo@example.com', app_metadata: {}, user_metadata: {}, created_at: '' }
+    check = () => answer({ access_token: 'e30.e30.e30', token_type: 'bearer', expires_in: 3600, refresh_token: 'r', user })
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const cue = await launch(undefined, { CUE_SUPABASE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, CUE_SUPABASE_KEY: 'unused' })
+  const { page } = cue
+  await openSettings(page, 'Sync')
+  await page.getByRole('button', { name: 'Turn On Sync…' }).click()
+  await page.getByPlaceholder('you@example.com').fill('typo@example.com')
+  await page.keyboard.press('Enter')
+  await page.getByLabel('Sign-in code').fill('123456')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => !!check).toBe(true)
+  await page.getByRole('button', { name: 'Use a Different Email' }).click()
+  await expect(page.getByPlaceholder('you@example.com')).toBeEnabled()
+  check!()
+  // The session the server made after all is given up.
+  await expect.poll(() => requests).toContain('/auth/v1/logout')
+  expect(await page.evaluate(() => window.cue!.sync.getState())).toMatchObject({ email: null, status: 'off' })
+  await expect(page.getByPlaceholder('you@example.com')).toBeVisible()
+  await cue.app.close()
+  server.close()
+})
+
 test('a session the server ended asks to sign in again, quietly, until dismissed', async () => {
   const env = { CUE_SUPABASE_URL: 'http://127.0.0.1:9', CUE_SUPABASE_KEY: 'unused' }
   let cue = await launch(undefined, env)

@@ -1,5 +1,6 @@
 import * as ops from '@shared/editor/ops'
 import { friendlyDate } from '@shared/dates'
+import { neighborNote } from '@shared/notes'
 import type { SelectionSnapshot } from '@shared/editor/undo'
 import type { ISODate } from '@shared/types'
 import { backend } from '../data/backend'
@@ -108,9 +109,9 @@ export function openNote(date: ISODate): void {
 /** ⌘[ and ⌘] on a note: the one before or after it. */
 export function stepNote(direction: -1 | 1): void {
   const pages = notePages()
-  const at = pages.indexOf(currentPage())
+  const page = currentPage()
   // From a new note with nothing on it yet, either way is back to scratch.
-  const next = at === -1 ? SCRATCH : pages[at + direction]
+  const next = pages.includes(page) ? neighborNote(pages, page, direction) : SCRATCH
   if (next) openNote(next)
 }
 

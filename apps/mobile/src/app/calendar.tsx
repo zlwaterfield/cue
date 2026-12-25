@@ -1,7 +1,7 @@
 import { ScrollView, StyleSheet } from 'react-native'
 import { router } from 'expo-router'
+import { useStore } from '@shared-react/hooks'
 import { isNotePage } from '@shared/notes'
-import { useStore } from '../core/store'
 import { ui } from '../core/ui'
 import { editor } from '../editor/controller'
 import { DatePicker } from '../ui/Calendar'

@@ -1,6 +1,4 @@
-import { useSyncExternalStore } from 'react'
-
-/** Small observable store + hook; enough for app-level state. Same shape as the Mac app's. */
+/** A small observable store, enough for app-level state. In React, read it with `useStore` (`core-react/`). */
 export class Store<T> {
   private listeners = new Set<() => void>()
 
@@ -28,8 +26,4 @@ export class Store<T> {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
-}
-
-export function useStore<T, S>(store: Store<T>, selector: (state: T) => S): S {
-  return useSyncExternalStore(store.subscribe, () => selector(store.get()))
 }

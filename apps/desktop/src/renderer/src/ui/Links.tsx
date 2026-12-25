@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useStore } from '@shared-react/hooks'
 import { linkDay, linkGroup, linkNote, type LinkEntry, type LinkResults } from '@shared/linkList'
 import { bareLabel, findLinks } from '@shared/links'
 import { searchTerms } from '@shared/text'
@@ -8,7 +9,7 @@ import { controller } from '../editor/controller'
 import { SiteIcon } from '../editor/LinkLine'
 import { itemStore } from '../store/items'
 import { useLinkPreview } from '../store/links'
-import { ui, useStore } from '../store/ui'
+import { ui } from '../store/ui'
 import { icons } from './icons'
 import { Highlight } from './Palette'
 import { Keys } from './Sheets'
@@ -73,12 +74,13 @@ function Links() {
 
   useEffect(() => {
     let cancelled = false
-    const timer = setTimeout(async () => {
+    const look = async (): Promise<void> => {
       // The list reads the database, so let just-made edits land first.
       await itemStore.persistence.settle()
       const results = await backend.links(query, shown)
       if (!cancelled) setFound({ query: query.trim(), ...results })
-    }, 30)
+    }
+    const timer = setTimeout(() => void look(), 30)
     return () => {
       cancelled = true
       clearTimeout(timer)

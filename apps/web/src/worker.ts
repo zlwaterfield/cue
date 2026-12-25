@@ -121,6 +121,7 @@ function serve(db: SqlDatabase): Handlers {
     verifyCode: (email, code) => signedIn(sync.verifyCode(email, code)),
     startAppleSignIn: (redirectTo) => sync.startAppleSignIn(redirectTo),
     finishAppleSignIn: (code) => signedIn(sync.finishAppleSignIn(code)),
+    cancelSignIn: () => sync.cancelSignIn(),
     syncNow: () => sync.syncNow(),
     signOut: async () => {
       await sync.signOut({ removeNotes: true })

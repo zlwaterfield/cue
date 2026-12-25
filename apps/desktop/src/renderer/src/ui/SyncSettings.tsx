@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { useStore } from '@shared-react/hooks'
 import { statusLine } from '@shared/sync/status'
 import { PRIVACY_URL, TERMS_URL } from '@shared/terms'
 import { isEmailAddress, NOT_AN_EMAIL } from '@shared/text'
 import type { SyncResult, SyncState } from '@shared/types'
 import { backend, here, isDesktop } from '../data/backend'
 import { syncState } from '../store/sync'
-import { useStore } from '../store/ui'
 
 /**
  * The Sync pane in Settings. Sync is off until you sign in, with Apple or with your email
@@ -107,7 +107,9 @@ export function useSignIn(first: Step, knownEmail = '') {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState<'send' | 'verify' | null>(null)
   const [error, setError] = useState<string | null>(null)
-  // Only the latest Sign in with Apple may move the steps; a cancelled one resolves late.
+  // Only the latest request may move the steps; one that was left behind answers late.
+  const request = useRef(0)
+  // The same for Sign in with Apple.
   const attempt = useRef(0)
 
   const go = (next: Step): void => {
@@ -117,14 +119,24 @@ export function useSignIn(first: Step, knownEmail = '') {
 
   const run = async (kind: 'send' | 'verify', action: () => Promise<SyncResult>, onSuccess?: () => void): Promise<void> => {
     if (busy) return
+    const current = ++request.current
     setBusy(kind)
     setError(null)
     const result = await action()
+    if (request.current !== current) return
     setBusy(null)
     if (result.ok) onSuccess?.()
     else if (result.error) setError(result.error)
     // Cancelled, and the code is used up: start over.
     else go(first)
+  }
+
+  /** Go to another step without waiting: a code still being checked mustn't sign in after that. */
+  const leave = (next: Step): void => {
+    request.current += 1
+    if (busy === 'verify') backend.sync.cancelSignIn()
+    setBusy(null)
+    go(next)
   }
 
   const sendCode = (address: string): void => {
@@ -172,7 +184,7 @@ export function useSignIn(first: Step, knownEmail = '') {
     void run('verify', () => backend.sync.verifyCode(step.email, code))
   }
 
-  return { step, go, email, setEmail, code, setCode, busy, error, setError, sendCode, submitEmail, verify, signInWithApple, cancelApple }
+  return { step, go, leave, email, setEmail, code, setCode, busy, error, setError, sendCode, submitEmail, verify, signInWithApple, cancelApple }
 }
 
 /**
@@ -181,7 +193,7 @@ export function useSignIn(first: Step, knownEmail = '') {
  * deleted account, to turn sync on afresh).
  */
 function SignIn({ state }: { state: SyncState }) {
-  const { step, go, email, setEmail, code, setCode, busy, error, sendCode, submitEmail, verify, signInWithApple, cancelApple } = useSignIn(OFF)
+  const { step, go, leave, email, setEmail, code, setCode, busy, error, sendCode, submitEmail, verify, signInWithApple, cancelApple } = useSignIn(OFF)
   const previous = state.previousEmail
   // The label says where the sign-in has got to; the rail already says "Sync".
   let label: string
@@ -265,7 +277,7 @@ function SignIn({ state }: { state: SyncState }) {
             <button className="button" type="submit" disabled={!!busy || !email.trim()}>
               {busy ? 'Sending…' : 'Send Code'}
             </button>
-            <button className="button is-quiet" type="button" onClick={() => go({ kind: 'off' })}>
+            <button className="button is-quiet" type="button" onClick={() => leave({ kind: 'off' })}>
               Cancel
             </button>
           </form>
@@ -294,7 +306,7 @@ function SignIn({ state }: { state: SyncState }) {
             <button className="button is-quiet" onClick={() => sendCode(step.email)} disabled={!!busy}>
               {busy === 'send' ? 'Sending…' : 'Send a New Code'}
             </button>
-            <button className="button is-quiet" onClick={() => go({ kind: 'email' })}>
+            <button className="button is-quiet" onClick={() => leave({ kind: 'email' })}>
               Use a Different Email
             </button>
           </div>

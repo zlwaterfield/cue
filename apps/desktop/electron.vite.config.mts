@@ -5,12 +5,15 @@ import { defineConfig, loadEnv } from 'electron-vite'
 
 const { version } = JSON.parse(readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf8')) as { version: string }
 
-const shared = { '@shared': resolve(import.meta.dirname, '../../core') }
+const shared = {
+  '@shared': resolve(import.meta.dirname, '../../core'),
+  '@shared-react': resolve(import.meta.dirname, '../../core-react')
+}
 
-// The shared core sits outside this app's folder, so the packages it imports would otherwise
+// The shared code sits outside this app's folder, so the packages it imports would otherwise
 // be looked for next to it and not found. Resolving them from here means one copy in the
 // bundle, the one installed for this app — the same rule apps/mobile/metro.config.js follows.
-const sharedDeps = ['@supabase/supabase-js', 'fractional-indexing']
+const sharedDeps = ['react', '@supabase/supabase-js', 'fractional-indexing']
 
 export default defineConfig(({ mode }) => {
   // The sync server is optional. Set CUE_SUPABASE_URL and CUE_SUPABASE_KEY in the

@@ -22,9 +22,40 @@ export async function launch(dataDir = freshDataDir(), env: Record<string, strin
   page.on('pageerror', (error) => {
     throw error
   })
+  if (process.platform !== 'darwin') await actLikeAMac(page)
   await page.waitForSelector('.day')
   await expect.poll(() => focusedId(page)).toMatch(/^ghost:/)
   return { app, page, dataDir }
+}
+
+/** What macOS itself does with these keys in a text field, when the page leaves them alone. */
+const MAC_TEXT_KEYS: Record<string, 'selectAll' | 'left' | 'right'> = {
+  'meta+a': 'selectAll',
+  'meta+arrowleft': 'left',
+  'meta+arrowright': 'right'
+}
+
+/**
+ * The Mac app is tested on Linux too (CI). The page there takes ⌘ for Ctrl, and nothing
+ * answers the text keys macOS handles itself, so stand in for both.
+ */
+async function actLikeAMac(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' })
+    window.addEventListener('keydown', (event) => Object.assign(window, { lastKeyDown: event }), true)
+  })
+  await page.reload()
+  const press = page.keyboard.press.bind(page.keyboard)
+  page.keyboard.press = async (key, options) => {
+    await press(key, options)
+    const action = MAC_TEXT_KEYS[key.toLowerCase()]
+    if (!action) return
+    await page.evaluate((action) => {
+      if ((window as unknown as { lastKeyDown: KeyboardEvent }).lastKeyDown.defaultPrevented) return
+      if (action === 'selectAll') document.execCommand('selectAll')
+      else getSelection()!.modify('move', action, 'lineboundary')
+    }, action)
+  }
 }
 
 /** ⌘, opens Settings on General; every other category is a click down the rail. */

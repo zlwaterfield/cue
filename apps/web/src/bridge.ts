@@ -255,6 +255,7 @@ export function createBridge(onState: (state: StorageState) => void): WebBridge 
       },
       cancelSignIn: () => {
         appleAttempt += 1
+        void call('cancelSignIn')()
         window.stop()
       },
       syncNow: call('syncNow'),

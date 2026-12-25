@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { SessionError, SyncError, type SessionEnd } from '@shared/sync/engine'
 import { MemorySyncServer } from '@shared/sync/memoryServer'
-import { SyncService, type SyncClient } from '@shared/sync/service'
+import { SignInCancelled, SyncService, type SyncClient } from '@shared/sync/service'
 import { awaitBrowserReturn } from '../../src/main/sync/browserReturn'
 import type { Account } from '@shared/sync/supabase'
 import type { Repository } from '@shared/repository'
@@ -382,6 +382,104 @@ describe('SyncService', () => {
     expect(client.signOut).toHaveBeenCalled()
     expect(queueAll).not.toHaveBeenCalled()
     expect(service.state()).toMatchObject({ email: null, status: 'off' })
+  })
+
+  it('stays off when cancelled while the server is still checking the code', async () => {
+    const { repo, service, client } = setup()
+    const answers: Array<() => void> = []
+    vi.mocked(client.verifyCode).mockImplementation(async (email) => {
+      await new Promise<void>((resolve) => answers.push(resolve))
+      return { id: `user-${email}`, email }
+    })
+    const queueAll = vi.spyOn(repo, 'queueAll')
+    const waiting = service.verifyCode('me@example.com', '1')
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
+    service.cancelSignIn()
+    answers[0]()
+    expect(await waiting).toEqual({ ok: false, error: '' })
+    expect(client.signOut).toHaveBeenCalledTimes(1)
+    expect(queueAll).not.toHaveBeenCalled()
+    expect(service.state()).toMatchObject({ email: null, status: 'off' })
+
+    // A newer sign-in is never undone by a cancelled one that answers after it.
+    const old = service.verifyCode('old@example.com', '1')
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+    service.cancelSignIn()
+    const next = service.verifyCode('new@example.com', '1')
+    await vi.waitFor(() => expect(answers).toHaveLength(3))
+    answers[2]()
+    expect(await next).toEqual({ ok: true })
+    answers[1]()
+    expect(await old).toEqual({ ok: false, error: '' })
+    expect(client.signOut).toHaveBeenCalledTimes(1)
+    expect(service.state().email).toBe('new@example.com')
+  })
+
+  describe('as the iPhone uses it', () => {
+    it('signs in with the token from Apple’s sheet, or not at all if it’s cancelled', async () => {
+      const { service, client } = setup()
+      client.signInWithApple = vi.fn(async () => ({ id: 'apple', email: 'me@privaterelay.appleid.com', method: 'apple' as const }))
+      const cancelled = async (): Promise<never> => {
+        throw new SignInCancelled()
+      }
+      expect(await service.signInWithAppleSheet(cancelled)).toEqual({ ok: false, error: '' })
+      expect(client.signInWithApple).not.toHaveBeenCalled()
+      expect(await service.signInWithAppleSheet(async () => ({ token: 't', nonce: 'n' }))).toEqual({ ok: true })
+      expect(client.signInWithApple).toHaveBeenCalledWith('t', 'n')
+      expect(service.state()).toMatchObject({ email: 'me@privaterelay.appleid.com' })
+    })
+
+    it('says the first download is under way until it finishes, even across a relaunch', async () => {
+      const { repo, server, service, client } = setup()
+      server.push(memoryRepo().saveItems([newItem({ text: 'on the account' })]))
+      client.pull = () => new Promise(() => {})
+      await service.verifyCode('me@example.com', '1')
+      expect(service.download().downloading).toBe(true)
+      await vi.waitFor(() => expect(service.download().recent).toBe(true))
+
+      const restarted = setup(repo, server)
+      await restarted.service.start()
+      expect(restarted.service.download().downloading).toBe(true)
+      await vi.waitFor(() => expect(restarted.service.download().downloading).toBe(false))
+      expect(repo.getMeta('sync_joining')).toBeNull()
+      expect(repo.allItems().map((i) => i.text)).toEqual(['on the account'])
+    })
+
+    it('pulls on coming back however recent the last sync, and catches up within its wait', async () => {
+      const { service, client } = setup()
+      await service.catchUp(5) // signed out: nothing to wait for
+      await service.verifyCode('me@example.com', '1')
+      await vi.waitFor(() => expect(service.state().status).toBe('idle'))
+      const pull = vi.spyOn(client, 'pull')
+      service.resume()
+      expect(pull).not.toHaveBeenCalled()
+      service.resume({ missed: true })
+      await vi.waitFor(() => expect(pull).toHaveBeenCalledTimes(1))
+      await vi.waitFor(() => expect(service.state().status).toBe('idle'))
+      await service.catchUp(1000)
+      expect(pull).toHaveBeenCalledTimes(2)
+      pull.mockImplementation(() => new Promise(() => {}))
+      await service.catchUp(5)
+    })
+
+    it('keeps the session where it’s told, fresh only on screen', async () => {
+      const kept = new Map([['session', 'left over']])
+      const { client } = setup()
+      client.setForeground = vi.fn()
+      const repo = memoryRepo()
+      const sessions = { get: (k: string) => kept.get(k) ?? null, set: (k: string, v: string) => void kept.set(k, v), remove: (k: string) => void kept.delete(k) }
+      const connect = vi.fn(async (_config: unknown, _sessions: unknown) => client)
+      const service = new SyncService(repo, { config, here: 'on this iPhone', sessions, connect, onState: () => {}, onRemoteChanges: () => {} })
+      service.setForeground(true)
+      await service.start()
+      expect(kept.size).toBe(0)
+      expect(connect).not.toHaveBeenCalled()
+      await service.verifyCode('me@example.com', '1')
+      expect(connect).toHaveBeenCalledWith(config, sessions)
+      expect(client.setForeground).toHaveBeenLastCalledWith(true)
+      service.setForeground(false)
+      await vi.waitFor(() => expect(client.setForeground).toHaveBeenLastCalledWith(false))
+    })
   })
 
   it('offers Sign in with Apple again when an Apple session ends', async () => {

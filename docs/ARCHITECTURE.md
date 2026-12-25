@@ -20,7 +20,7 @@ live elsewhere: [SYNC.md](SYNC.md) for sync, [MCP.md](MCP.md) for the assistant 
 | `site/` | usecue.today: static HTML, the OAuth consent page, and the `/mcp` proxy (`site/vercel.json`). |
 | `brand/` | Brand kit: tokens (`brand/tokens/tokens.json`, `tokens.css`, `contrast.md`), icon, store art, video. |
 | `docs/` | This page, [SYNC.md](SYNC.md), [MCP.md](MCP.md), [ACCEPTANCE.md](ACCEPTANCE.md). |
-| `.github/workflows/ci.yml` | CI: every app's typecheck, the Mac app's unit tests and the web app's browser tests. |
+| `.github/workflows/ci.yml` | CI: every app's typecheck, the linter, the Mac app's unit and end-to-end tests, the web app's browser tests, and the iPhone app's bundle. |
 
 The root `package.json` has no dependencies. Its scripts forward to `apps/desktop`
 (`pnpm test` is `pnpm -C apps/desktop test`). Each app installs on its own.
@@ -47,7 +47,7 @@ The root `package.json` has no dependencies. Its scripts forward to `apps/deskto
 │  App.tsx             the week, day or notes column and the overlays    │
 │  data/backend.ts     window.cue, or an in-memory stand-in in a browser │
 │  store/items.ts      the ItemStore instance (core/itemStore.ts)        │
-│  store/ui.ts         Store<T>, view, selection, overlay, toast         │
+│  store/ui.ts         view, selection, overlay, toast                   │
 │  store/sync.ts, store/updates.ts   state pushed from main              │
 │  store/links.ts      link previews for lines that are only a link      │
 │  editor/controller.ts  focus, keys, selection, undo, every command     │
@@ -80,10 +80,13 @@ Scripts in `apps/desktop/scripts/`: `dev.mjs`, `release.mjs` (sign, notarize, st
    editor/ops.ts   structural operations (pure functions over a draft)
    editor/tx.ts    Tx: draft transaction over the store
    editor/undo.ts  UndoManager and revert: application-level undo
+   editor/session.ts  EditorSession: commit, undo, Undo toasts, autoformat, moves
    editor/geometry.ts  drop placement for touch drag and drop
    editor/rollover.ts  midnight while the iPhone app stays open
    looseEnds.ts    unfinished to-dos from the last 30 days, shown on Today
+   store.ts        Store<T>: a small observable store for app-level state
    links.ts        finding links, parsing page previews, fetchPage
+   linkPages.ts    LinkPages: which links' pages to read, and when
    linkList.ts     the Links list: collectLinks, filterLinks, grouping
    notes.ts        scratch and the starred notes: pages kept on days in 1000–1099,
                    and links to them from a day (cue://note/<page>)
@@ -97,6 +100,11 @@ Scripts in `apps/desktop/scripts/`: `dev.mjs`, `release.mjs` (sign, notarize, st
    zip.ts          the Markdown tree as one file, for a phone with no folders
    assistants.ts   assistantUrls: where an assistant connects
    terms.ts, feedback.ts   terms version and links, the report-an-issue URL
+
+core-react/        React hooks over the core, for every app (never the server)
+   hooks.ts        useStore, and itemHooks: useItem, useOutline
+   notes.ts        noteList: the notes to switch between, and their names
+   looseEnds.ts    useLooseEnds: Today's list of earlier to-dos, kept up to date
 ```
 
 ### The iPhone app and the server
@@ -127,7 +135,7 @@ lifecycle on the phone ([apps/mobile/README.md](../apps/mobile/README.md)).
    rest work the same way). The trailing blank line (`GhostRow` in `DaySection.tsx`) calls
    `onGhostInput`, which creates the item.
 2. **Controller.** `onItemInput` calls `controller.commit('Typing', tx => tx.update(id, { text }), { coalesce: 'text:<id>' })`.
-   `commit` opens a `Tx` over `itemStore` (`core/editor/tx.ts`) and runs the edit, which is
+   `EditorSession.commit` (`core/editor/session.ts`) opens a `Tx` over `itemStore` (`core/editor/tx.ts`) and runs the edit, which is
    either a `tx` call or an operation from `core/editor/ops.ts`. It takes `tx.netChanges()`,
    applies them with `itemStore.commit(...)` inside `flushSync`, places the caret, and
    records an `UndoEntry` in `UndoManager` (`core/editor/undo.ts`). Typing runs coalesce by
@@ -206,9 +214,9 @@ account never loads the client. Account changes reach the renderer as `sync:stat
 ### The iPhone app and the MCP endpoint
 
 - **iPhone.** There's no IPC. `apps/mobile/src/core/app.ts` gives `ItemStore` a
-  `StoreBackend` that calls `repo.saveItems` in process, then `sync.localChange({ soon })`.
+  `StoreBackend` that calls `sync.save` in process.
   The editor (`src/editor/controller.ts`) uses the same `Tx`, `ops`, `revert` and
-  `rollover`. `MobileSync` runs the same `SyncEngine` with its own timings. Its
+  `rollover`. `MobileSync` runs the same `SyncService` with its own timings, the Keychain and the iOS lifecycle. Its
   `onRemoteChanges` goes straight to `itemStore.applyExternal`.
 - **MCP.** An assistant POSTs JSON-RPC to `/mcp`. The site proxies it to
   `supabase/functions/mcp/index.ts`, which checks the bearer token, refuses a batch of more
@@ -237,11 +245,11 @@ Deno. Its tests are the Mac's unit tests.
 | --- | --- | --- |
 | Add a command or shortcut | `core/commands.ts` (`COMMANDS`), then its `case` in `EditorController.execute` (`apps/desktop/src/renderer/src/editor/controller.ts`). A `notes.*` command goes to `runNotesCommand` in `renderer/src/notes/actions.ts` instead. Put it in a menu in `apps/desktop/src/main/menu.ts` (`buildMenu`). An icon goes in `ui/icons.tsx`. | The palette (`ui/Palette.tsx`), keymap (`editor/keys.ts`, `commandFor`) and ⌘/ sheet (`ShortcutsSheet` in `ui/Sheets.tsx`) read `COMMANDS` themselves. Only `Mod+` shortcuts become menu accelerators (`toAccelerator`). Check the "Keyboard and menus" rules below. |
 | Change an editing operation | `core/editor/ops.ts`, and `core/editor/tx.ts` if a draft needs a new primitive. Wire keys in `onItemKeyDown` / `onBlockKeyDown` (Mac) and `apps/mobile/src/editor/controller.ts` (iPhone). | Both apps and the MCP tools run these. Test in `apps/desktop/tests/unit/ops.test.ts`, with undo in `undo.test.ts`. |
-| Change undo | `core/editor/undo.ts` (`UndoManager`, `revert`, `GROUPS`) and `commit` / `replay` in each controller. | |
+| Change undo, typed Markdown, or moving lines to a day | `core/editor/session.ts` (`EditorSession`: `commit`, `replay`, `announce`, `autoformat`, `moveToDate`) and `core/editor/undo.ts` (`UndoManager`, `revert`, `GROUPS`). What differs on each screen is the `EditorView` each controller passes it. | Test in `apps/desktop/tests/unit/session.test.ts` and `undo.test.ts`. |
 | Add an item field | `Item` in `core/types.ts`. In `core/repository.ts`: `validateItem`, `COLUMNS`, `ItemRow`, `toItem`, `write`, `sameContent` and `isTextOnlyChange`. Also `Tx.create` / `Tx.netChanges` (`core/editor/tx.ts`) and `GROUPS` in `undo.ts`. | Also needs a SQLite migration (next row) and a server migration. The server side is the `items` table, `sync_push` and `sync_pull` in a new `supabase/migrations/<timestamp>_*.sql`, plus the column lists in `SupabaseSync.pullDates` (`core/sync/supabase.ts`) and `COLUMNS` in `core/mcp/notes.ts`. Then `core/portability.ts` / `core/markdown.ts` if export should carry it. |
 | Change the SQLite schema | Append a new entry to `MIGRATIONS` in `core/sqlite.ts`. Never edit an old one. | Both apps run `migrate` at open. A database newer than the app refuses to open. Tests: `repository.test.ts`. |
-| Add a bridge (IPC) method | Its type in `CueBridge` (`core/types.ts`), the `ipcRenderer` call in `apps/desktop/src/preload/index.ts`, `ipcMain.handle(...)` in `registerIpc` (`apps/desktop/src/main/index.ts`), and the stand-in in `MemoryBackend` (`renderer/src/data/backend.ts`). | Keep it narrow and typed. Coerce arguments in main (`String(url)`). Main-to-renderer events use `broadcast(channel, …)` and a `subscribe` in the preload. |
-| Change sync or merge behaviour | `core/sync/engine.ts` (when and what to push or pull), `core/repository.ts` (`applyRemote`, `pendingChanges`, `acknowledge`), `core/sync/supabase.ts` (transport, auth, realtime), and `supabase/migrations/` (server functions). Account lifecycle is in `core/sync/service.ts` (Mac and web) and `apps/mobile/src/core/sync.ts`. | Read [SYNC.md](SYNC.md) first. `sync_push` refuses a whole push of more than 1,000 records, or with a version more than a day ahead of the server's clock (`*_sync_push_limits.sql`), so keep `batchSize` (500) under 1,000. Tests: `sync.test.ts` (against `MemorySyncServer`), `syncService.test.ts`, `supabaseErrors.test.ts`, `supabaseFetch.test.ts`, and `tests/integration/supabase.test.ts` / `pnpm test:sync` against a local Supabase. |
+| Add a bridge (IPC) method | Its type in `CueBridge` (`core/types.ts`) and channel in `Calls` (`apps/desktop/src/ipc.ts`), the `call` in `apps/desktop/src/preload/index.ts`, its handler in `registerIpc` (`apps/desktop/src/main/index.ts`), and the stand-in in `MemoryBackend` (`renderer/src/data/backend.ts`). | Keep it narrow and typed. Coerce arguments in main (`String(url)`). The typecheck fails until both sides have it. Main-to-renderer events are in `Broadcasts`, and use `broadcast(channel, …)` and a `subscribe` in the preload. |
+| Change sync or merge behaviour | `core/sync/engine.ts` (when and what to push or pull), `core/repository.ts` (`applyRemote`, `pendingChanges`, `acknowledge`), `core/sync/supabase.ts` (transport, auth, realtime), and `supabase/migrations/` (server functions). Account lifecycle is in `core/sync/service.ts`; what only iOS needs is in `apps/mobile/src/core/sync.ts`. | Read [SYNC.md](SYNC.md) first. `sync_push` refuses a whole push of more than 1,000 records, or with a version more than a day ahead of the server's clock (`*_sync_push_limits.sql`), so keep `batchSize` (500) under 1,000. Tests: `sync.test.ts` (against `MemorySyncServer`), `syncService.test.ts`, `supabaseErrors.test.ts`, `supabaseFetch.test.ts`, and `tests/integration/supabase.test.ts` / `pnpm test:sync` against a local Supabase. |
 | Add a setting | `Settings` and `DEFAULT_SETTINGS` in `core/types.ts`, and the per-field check in `Repository.getSettings`. The Mac control is in `SettingsSheet` (`ui/Sheets.tsx`, through `controller.updateSettings`), the iPhone one in `apps/mobile/src/app/settings/` (through `updateSettings` in `src/core/app.ts`). | Settings live in the `meta` table and aren't synced. |
 | Change styling or colours | `apps/desktop/src/renderer/src/styles/app.css` (Mac) and `apps/mobile/src/ui/theme.ts` (iPhone). | The dark colours are in `app.css` twice, for a dark system and for Dark chosen in the web app. Colours are copies of `brand/tokens/tokens.json`. Change the tokens first; `tests/unit/tokens.test.ts` fails if the copies drift. Recheck contrast in `brand/tokens/contrast.md`. |
 | Change the MCP tools | `TOOLS` and `INSTRUCTIONS` in `core/mcp/server.ts`, and reads in `core/mcp/notes.ts`. If a new core module is imported, map it in `supabase/functions/mcp/deno.json` (and `share/deno.json` if the share function imports it too). | Writes must go through `ops` and `commit` so they land like a typed edit. Tests: `tests/unit/mcp.test.ts`, plus `tests/integration/mcp.test.ts` against a local Supabase. Update the tools table in [MCP.md](MCP.md). |
@@ -249,7 +257,7 @@ Deno. Its tests are the Mac's unit tests.
 | Add an end-to-end test | `apps/desktop/tests/e2e/<area>.spec.ts`, using `launch()` from `tests/e2e/app.ts` (a throwaway data directory per run). iPhone flows go in `apps/mobile/e2e/*.yaml` (Maestro). | Run with `pnpm test:e2e` (builds `--mode test`, then Playwright), and `pnpm test:sync` for the sync spec. |
 | Release or packaging | `apps/desktop/electron-builder.yml`, `apps/desktop/scripts/release.mjs` and `upload-release.mjs`, the version in `apps/desktop/package.json`, and `src/main/updates.ts` for self-update. The iPhone side is `apps/mobile/app.config.ts` and `scripts/testflight.mjs`. | Only `pnpm release` builds turn on updates (`CUE_UPDATES`, `__CUE_UPDATES__` in `electron.vite.config.mts`). The sync server is baked in from `.env.production.local`. |
 | Change notes | `core/notes.ts` (what a note is, its page, its name, the order), `apps/desktop/src/renderer/src/notes/` (`model.ts`, `actions.ts`, `NoteStrip.tsx`) and `apps/mobile/src/core/notes.ts` / `src/ui/NoteStrip.tsx`. Where a note stands in for a date: `friendlyDate` (`core/dates.ts`), `linkGroup` / `linkDay` (`core/linkList.ts`), `markdownFiles` (`core/portability.ts`) and `pageName` (`core/mcp/server.ts`). | The 1000–1099 range is repeated in `core/dates.ts` and `core/mcp/server.ts`, which don't import `core/notes.ts`. Keep the three in step. Tests: `tests/unit/notes.test.ts`, `tests/e2e/notes.spec.ts`, and `apps/mobile/e2e/notes.yaml`. |
-| Change link previews or the Links list | `core/links.ts` (parsing, `fetchPage`), `core/linkList.ts`, `apps/desktop/src/main/links.ts` (cache, `links:preview`, `links:list`), `renderer/src/store/links.ts`, `ui/Links.tsx`, and `apps/mobile/src/core/links.ts`. | Previews are a local cache (`links.sqlite`), never synced. |
+| Change link previews or the Links list | `core/links.ts` (parsing, `fetchPage`), `core/linkList.ts`, `core/linkPages.ts` (`LinkPages`: when a page is read again), `apps/desktop/src/main/links.ts` (cache, `links:preview`, `links:list`), `renderer/src/store/links.ts`, `ui/Links.tsx`, and `apps/mobile/src/core/links.ts`. | Previews are a local cache (`links.sqlite`), never synced. |
 
 ## Decisions
 
@@ -415,5 +423,8 @@ Shortcut deviations from the brief:
   Supabase stack ([SYNC.md](SYNC.md)).
 - iPhone: `pnpm typecheck` in `apps/mobile`, and the Maestro flows in `apps/mobile/e2e`
   ([apps/mobile/README.md](../apps/mobile/README.md#end-to-end-tests)).
-- CI (`.github/workflows/ci.yml`) runs both apps' typecheck and `pnpm test`. The rest
-  need a Mac or a server and run locally.
+- `pnpm lint`, from the root, checks every app for what the typecheck can't see: promises
+  nobody waits for, and React hooks with wrong dependencies (`.oxlintrc.json`).
+- CI (`.github/workflows/ci.yml`) runs every app's typecheck, the linter, `pnpm test`, `pnpm test:e2e`
+  (on Linux, where `launch` in `tests/e2e/app.ts` makes the app act as on a Mac) and the web
+  app's tests, and bundles the iPhone app's JavaScript. The rest need a simulator or a server and run locally.

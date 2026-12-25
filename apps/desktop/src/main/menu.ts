@@ -1,5 +1,6 @@
 import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
 import { COMMANDS_BY_ID, toAccelerator } from '@shared/commands'
+import type { Broadcasts } from '../ipc'
 
 /**
  * Native application menu generated from the shared command list. Menu items send
@@ -10,7 +11,7 @@ import { COMMANDS_BY_ID, toAccelerator } from '@shared/commands'
 
 export function sendCommand(id: string): void {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
-  win?.webContents.send('command', id)
+  win?.webContents.send('command' satisfies keyof Broadcasts, id)
 }
 
 function command(id: string, label?: string): MenuItemConstructorOptions {

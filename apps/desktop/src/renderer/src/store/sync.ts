@@ -1,6 +1,6 @@
 import { SYNC_OFF, type SyncState } from '@shared/types'
 import { backend } from '../data/backend'
-import { Store } from './ui'
+import { Store } from '@shared/store'
 
 /** Sync state pushed from the main process. The editor never reads it. */
 export const syncState = new Store<SyncState>(SYNC_OFF)
