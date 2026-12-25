@@ -17,6 +17,31 @@ const versionFile: Plugin = {
 }
 
 /**
+ * Cue can't open before the worker and SQLite have arrived, and the browser only finds out
+ * about each from the one before. Naming them in the page fetches them alongside its script.
+ *
+ * `theme.js` moves to the end of the head, where it still runs before anything is drawn. A page
+ * with its policy in a `<meta>` isn't scanned ahead, so whatever came after that script waited for it.
+ */
+const preloadStorage: Plugin = {
+  name: 'preload-storage',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html, { bundle }) {
+      const theme = '    <script src="/theme.js"></script>\n'
+      if (!html.includes(theme)) throw new Error('index.html no longer loads /theme.js as this expects')
+      const preloads = [/\/worker-[^/]+\.js$/, /\/sqlite3-[^/]+\.wasm$/].map((pattern) => {
+        const file = Object.keys(bundle ?? {}).find((name) => pattern.test(name))
+        if (!file) throw new Error(`Nothing to preload matches ${pattern}`)
+        return `    <link rel="preload" as="fetch" crossorigin href="/${file}">\n`
+      })
+      return html.replace(theme, '').replace('  </head>', `${preloads.join('')}${theme}  </head>`)
+    }
+  }
+}
+
+/**
  * `vite preview`, and so the tests, answers with the headers in vercel.json, naming this
  * build's sync server in place of Cue's. The worker is the only part that may reach it: a
  * worker follows its own script's policy, not the page's.
@@ -62,7 +87,7 @@ export default defineConfig(({ mode }) => {
       // ones installed for this app, as in the Mac app's and the iPhone app's configs.
       dedupe: ['react', 'react-dom', '@supabase/supabase-js', 'fractional-indexing']
     },
-    plugins: [react(), versionFile, vercelHeaders(env.CUE_SUPABASE_URL ?? '')],
+    plugins: [react(), versionFile, preloadStorage, vercelHeaders(env.CUE_SUPABASE_URL ?? '')],
     define: {
       __APP_VERSION__: JSON.stringify(version),
       __CUE_SUPABASE_URL__: JSON.stringify(env.CUE_SUPABASE_URL ?? ''),

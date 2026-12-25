@@ -419,6 +419,23 @@ export class Editor {
 
   /** The blank last line becomes a real item, keeping its id, its view and the keyboard. */
   private typeIntoGhost(id: string, date: ISODate, text: string): void {
+    // Pasted lines become items here too. Joined into one, a long page is a single text
+    // view taller than iOS can draw, which shows as blank space.
+    const lines = /[\r\n]/.test(text) ? parseMarkdownLines(text) : []
+    if (lines.length > 1) {
+      this.undo.seal()
+      this.ghosts.set(date, uuidv7())
+      this.commit(
+        'Paste',
+        (tx) => {
+          const created = ops.insertLinesAfter(tx, date, null, [{ ...lines[0], id }, ...lines.slice(1)])
+          const last = created[created.length - 1]
+          return { id: last, start: tx.get(last)!.text.length }
+        },
+        { before: { kind: 'none' } }
+      )
+      return
+    }
     const clean = text.replace(/[\r\n]+/g, ' ')
     if (!clean) return
     this.undo.seal()

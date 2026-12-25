@@ -1138,10 +1138,15 @@ class EditorController {
   /* ================================================================ Init */
 
   async init(): Promise<void> {
-    const settings = await backend.getSettings()
-    ui.set({ settings, today: todayISO() })
-    await itemStore.ensureLoaded([...this.visibleDates(), addDays(ui.get().today, -1)])
-    await loadNotes()
+    // Asked for together. Which days the week shows depends on a setting still on its way, so
+    // this loads what either answer needs: a day more at most.
+    const today = todayISO()
+    const [settings] = await Promise.all([
+      backend.getSettings(),
+      itemStore.ensureLoaded([addDays(today, -1), ...weekViewDates(today, 0), ...weekViewDates(today, 1)]),
+      loadNotes()
+    ])
+    ui.set({ settings, today })
 
     window.addEventListener('keydown', this.onGlobalKeyDown)
     document.addEventListener('selectionchange', this.onSelectionChange)

@@ -69,16 +69,7 @@ export const ItemRow = memo(function ItemRow({ id, depth, date }: { id: string; 
 
   return (
     <div className={classes.join(' ')} style={style} data-row-id={id} data-date={date}>
-      <span className="handle" onPointerDown={(e) => beginItemDrag(e, id)} aria-hidden title="Drag to move">
-        <svg width="8" height="12" viewBox="0 0 8 12" fill="currentColor">
-          <circle cx="2" cy="2" r="1.1" />
-          <circle cx="6" cy="2" r="1.1" />
-          <circle cx="2" cy="6" r="1.1" />
-          <circle cx="6" cy="6" r="1.1" />
-          <circle cx="2" cy="10" r="1.1" />
-          <circle cx="6" cy="10" r="1.1" />
-        </svg>
-      </span>
+      <span className="handle" onPointerDown={(e) => beginItemDrag(e, id)} aria-hidden title="Drag to move" />
       {/* A to-do's whole marker cell (24 × 30) toggles it, not just the 16 px box. */}
       <span
         className="marker"
