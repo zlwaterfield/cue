@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, type ComponentRef, type Ref } from 'react'
 import { StyleSheet, Text, View, type TextStyle } from 'react-native'
 import type { FormattedLine, LineKind, Run } from '@shared/formatting'
 import { metrics, useColors } from '../ui/theme'
@@ -7,7 +7,18 @@ import { metrics, useColors } from '../ui/theme'
  * A line with Markdown in it, as it reads. The line's text input waits behind it (`Row`);
  * tapping the line edits it, marks and all.
  */
-export const FormattedText = memo(function FormattedText({ line, done, title }: { line: FormattedLine; done: boolean; title: boolean }) {
+export const FormattedText = memo(function FormattedText({
+  ref,
+  line,
+  done,
+  title
+}: {
+  /** The text itself, for finding the character under a tap. */
+  ref: Ref<ComponentRef<typeof Text>>
+  line: FormattedLine
+  done: boolean
+  title: boolean
+}) {
   const c = useColors()
   if (line.kind === 'rule') {
     return (
@@ -16,15 +27,18 @@ export const FormattedText = memo(function FormattedText({ line, done, title }: 
       </View>
     )
   }
-  const color = done ? c.text3 : line.kind === 'quote' ? c.text2 : c.text
+  const quote = line.kind === 'quote'
+  const color = done ? c.text3 : quote ? c.text2 : c.text
   return (
-    <Text style={[styles.text, kindStyles[line.kind], title && styles.title, { color, borderColor: c.lineStrong }, done && styles.strike]} testID={`formatted-${line.kind}`}>
-      {line.runs.map((run) => (
-        <Text key={run.start} style={[run.bold && styles.bold, run.italic && styles.italic, run.code && [styles.code, { backgroundColor: c.bgSubtle }], decoration(run, done)]}>
-          {run.text}
-        </Text>
-      ))}
-    </Text>
+    <View style={[styles.line, quote && [kindStyles.quote, { borderColor: c.lineStrong }]]}>
+      <Text ref={ref} style={[styles.text, !quote && kindStyles[line.kind], title && styles.title, { color }, done && styles.strike]} testID={`formatted-${line.kind}`}>
+        {line.runs.map((run) => (
+          <Text key={run.start} style={[run.bold && styles.bold, run.italic && styles.italic, run.code && [styles.code, { backgroundColor: c.bgSubtle }], decoration(run, done)]}>
+            {run.text}
+          </Text>
+        ))}
+      </Text>
+    </View>
   )
 })
 
@@ -46,11 +60,8 @@ export const kindStyles = StyleSheet.create({
 } satisfies Record<LineKind, TextStyle>)
 
 const styles = StyleSheet.create({
-  text: {
-    fontSize: metrics.fontSize,
-    lineHeight: metrics.lineHeight,
-    paddingVertical: metrics.rowPadding
-  },
+  line: { paddingVertical: metrics.rowPadding },
+  text: { fontSize: metrics.fontSize, lineHeight: metrics.lineHeight },
   // As in Row: a starred note's first line is its title, whatever it's marked as.
   title: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
   rule: { height: metrics.rowHeight, justifyContent: 'center' },

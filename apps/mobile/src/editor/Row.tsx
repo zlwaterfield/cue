@@ -1,16 +1,16 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Linking, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
+import { Linking, StyleSheet, TextInput, View, type Text, type TextInputInstance } from 'react-native'
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
 import Animated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { diffDays } from '@shared/dates'
-import { formatLine, lineKind } from '@shared/formatting'
+import { formatLine, lineKind, sourceOffset } from '@shared/formatting'
 import { soleLink } from '@shared/links'
 import { isNotePage, SCRATCH, soleNote } from '@shared/notes'
 import type { ISODate } from '@shared/types'
-import { focusAt } from '../../modules/cue-native'
+import { characterAt, focusAt } from '../../modules/cue-native'
 import { useStore } from '../core/store'
 import { itemStore } from '../core/app'
 import { showToast, ui } from '../core/ui'
@@ -170,6 +170,7 @@ export const Row = memo(function Row({
   const text = item?.text ?? ''
   const type = item?.type ?? 'text'
   const formatted = useMemo(() => (focused || code || link || note ? null : formatLine(text, type)), [focused, code, link, note, text, type])
+  const shown = useRef<ComponentRef<typeof Text>>(null)
   const lineStyle = kindStyles[code ? 'text' : lineKind(text, type)]
   const isTitle = !!title && type === 'text'
   const typed = useRef(text)
@@ -341,6 +342,14 @@ export const Row = memo(function Row({
         return
       }
       const fallback = (): void => editor.focus(id, item?.text.length ?? 0)
+      if (formatted) {
+        // The tap is on the line as it reads; the caret goes to the same character as written.
+        void characterAt(shown.current, e.absoluteX, e.absoluteY).then((count) => {
+          if (count >= 0) editor.focus(id, sourceOffset(formatted, text, count))
+          else fallback()
+        }, fallback)
+        return
+      }
       void focusAt(input.current, e.absoluteX, e.absoluteY).then((offset) => {
         if (offset >= 0) editor.onSelection(id, { start: offset, end: offset })
         else fallback()
@@ -433,7 +442,7 @@ export const Row = memo(function Row({
               }
               onAccessibilityAction={(e) => onAccessibilityAction(id, e.nativeEvent.actionName)}
             />
-            {formatted ? <FormattedText line={formatted} done={!!done} title={isTitle} /> : null}
+            {formatted ? <FormattedText ref={shown} line={formatted} done={!!done} title={isTitle} /> : null}
             {link ? <LinkLine url={link} done={!!done} icon={!hangingLink} onWidth={(w) => (linkWidth.current = w)} /> : null}
             {note ? <NoteLine note={note} done={!!done} icon={!hangingNote} onWidth={(w) => (linkWidth.current = w)} /> : null}
           </View>
