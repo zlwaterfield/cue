@@ -10,8 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: ['${{ github.sha }}']
-        flows: ['e2e/formatting e2e-check/paste-note-many e2e/notes e2e/writing', 'e2e/touch e2e/touch e2e/touch e2e/formatting']
+        ref: ['${{ github.sha }}', main]
+        flows: ['e2e/touch e2e/touch e2e/touch e2e/touch']
     runs-on: macos-26
     timeout-minutes: 80
     env:
