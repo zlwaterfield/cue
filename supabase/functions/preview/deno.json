@@ -1,0 +1,8 @@
+{
+  "//": "The function runs Cue's shared core (`core/`), which imports without file extensions. Deno needs them, so each such module is mapped here.",
+  "imports": {
+    "../../../core/linkIcon": "../../../core/linkIcon.ts",
+    "../../../core/links": "../../../core/links.ts",
+    "../../../core/text": "../../../core/text.ts"
+  }
+}

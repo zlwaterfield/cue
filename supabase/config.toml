@@ -29,7 +29,7 @@ port = 54324
 [storage]
 enabled = false
 
-# Serves supabase/functions/mcp and share at http://127.0.0.1:54321/functions/v1/<name>
+# Serves supabase/functions/mcp, share and preview at http://127.0.0.1:54321/functions/v1/<name>
 [edge_runtime]
 enabled = true
 deno_version = 2
@@ -44,6 +44,10 @@ verify_jwt = false
 
 # The share sheet's endpoint (supabase/functions/share) checks tokens the same way.
 [functions.share]
+verify_jwt = false
+
+# Link previews for the web app (supabase/functions/preview), too.
+[functions.preview]
 verify_jwt = false
 
 [analytics]

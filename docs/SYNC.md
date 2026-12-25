@@ -281,6 +281,10 @@ functions are in [`supabase/migrations`](../supabase/migrations).
    It lets the iPhone's share sheet add a share to the account straight away, rather than
    when Cue is next opened on the phone. It checks tokens itself, like the MCP function.
    Without it, shares wait for the app as before.
+7. **The preview function** (optional): `npx supabase functions deploy preview --no-verify-jwt`.
+   It reads linked pages for Cue on the web, where a page can't. It has the auth server check
+   the token before it fetches anything, only goes to public addresses, and stores no links.
+   Without it, links on the web show their address.
 
 ## Development and testing
 

@@ -1,12 +1,13 @@
 import { collectLinks, filterLinks } from '@shared/linkList'
 import { backupJSON, markdownFiles, parseBackup } from '@shared/portability'
 import { Repository, sameContent } from '@shared/repository'
-import { NewerDatabaseError, type SqlDatabase } from '@shared/sqlite'
+import { NewerDatabaseError } from '@shared/sqlite'
 import { SyncService } from '@shared/sync/service'
 import { SupabaseSync, type Account } from '@shared/sync/supabase'
 import type { Item, SyncResult } from '@shared/types'
 import { zip } from '@shared/zip'
-import { openDatabase } from './db'
+import { openDatabases, type Databases } from './db'
+import { WebLinks } from './links'
 import type { JoinAnswer, Message, Request, WorkerApi } from './protocol'
 
 /**
@@ -27,7 +28,7 @@ const send = (message: Message): void => self.postMessage(message)
 /** Set in the database's `meta` while Cue is used here without an account. */
 const WITHOUT_ACCOUNT = 'without_account'
 
-function serve(db: SqlDatabase): Handlers {
+function serve({ notes: db, links: linksDb }: Databases): Handlers {
   const repo = new Repository(db)
   let answerJoin: (answer: JoinAnswer) => void = () => {}
 
@@ -41,7 +42,10 @@ function serve(db: SqlDatabase): Handlers {
       answerJoin = resolve
       send({ type: 'join', email, lines })
     })
-    if (answer === 'delete') repo.forgetItems()
+    if (answer === 'delete') {
+      repo.forgetItems()
+      links.forget()
+    }
     return answer !== 'cancel'
   }
 
@@ -56,12 +60,24 @@ function serve(db: SqlDatabase): Handlers {
     onRemoteChanges: (items) => send({ type: 'items', items })
   })
 
+  const links = new WebLinks(linksDb, {
+    signedIn: () => sync.signedInAs() !== null,
+    load: (url) => sync.linkPage(url),
+    onPreview: (url, preview) => send({ type: 'link', url, preview })
+  })
+
   /** Rewrite the file, so the account's session isn't left readable in it (see `forgetItems`). */
-  const scrub = (): void => db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);')
+  const scrub = (): void => {
+    db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);')
+    links.forget()
+  }
 
   /** From here on this browser has an account, so signing out goes back to the sign-in page. */
   const signedIn = async (result: SyncResult | Promise<SyncResult>): Promise<SyncResult> => {
-    if ((await result).ok) repo.deleteMeta(WITHOUT_ACCOUNT)
+    if ((await result).ok) {
+      repo.deleteMeta(WITHOUT_ACCOUNT)
+      links.signedIn()
+    }
     return result
   }
 
@@ -73,8 +89,15 @@ function serve(db: SqlDatabase): Handlers {
     datesWithOpenTodos: (from, to) => repo.datesWithOpenTodos(from, to),
     getSettings: () => repo.getSettings(),
     setSettings: (patch) => repo.setSettings(patch),
-    // No page previews in a browser (CORS), so links are found by the words around them.
-    links: (query, limit = 200) => filterLinks(collectLinks(repo.linkLines()), query, () => undefined, limit),
+    linkPreview: (url) => links.get(url),
+    // Opening the list (an empty query) also has the server read the pages it can't find links
+    // by yet. The Mac does that by itself after launch, but here every page costs the server.
+    links: (query, limit = 200) => {
+      const all = collectLinks(repo.linkLines())
+      if (!query.trim()) links.fill(all.map((l) => l.url))
+      const found = links.searchText()
+      return filterLinks(all, query, (url) => found.get(url), limit)
+    },
     exportMarkdown: () => {
       const files = markdownFiles(repo.allItems())
       return files.length ? { zip: zip(files) as Uint8Array<ArrayBuffer>, count: files.length } : null
@@ -154,7 +177,7 @@ async function open(): Promise<Handlers> {
       void navigator.locks.request('cue-storage', hold)
     })
   })
-  return serve(await openDatabase())
+  return serve(await openDatabases())
 }
 
 opening.then(

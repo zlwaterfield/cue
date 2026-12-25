@@ -1,3 +1,4 @@
+import type { LinkPage } from '../links'
 import { isTextOnlyChange, type Repository } from '../repository'
 import type { Item, SignInMethod, SyncResult, SyncState } from '../types'
 import { errorMessage, OfflineError, SessionError, SyncEngine, SyncError, type EngineTiming, type SessionEnd, type SyncTransport } from './engine'
@@ -18,7 +19,9 @@ export type SyncClient = Pick<
 > &
   SyncTransport &
   /** Only the iPhone uses these. */
-  Partial<Pick<SupabaseSync, 'signInWithApple' | 'setForeground'>>
+  Partial<Pick<SupabaseSync, 'signInWithApple' | 'setForeground'>> &
+  /** Only the web app uses this. */
+  Partial<Pick<SupabaseSync, 'linkPage'>>
 
 /** The browser coming back from Apple's page (`apps/desktop/src/main/sync/browserReturn.ts`). */
 export interface BrowserReturn {
@@ -257,6 +260,14 @@ export class SyncService {
   setForeground(foreground: boolean): void {
     this.foreground = foreground
     void this.loaded().then((client) => client?.setForeground?.(foreground))
+  }
+
+  /** A link's page as the server reads it, for the web app. Waits for `start` or a sign-in. */
+  async linkPage(url: string): Promise<LinkPage> {
+    await this.engineStarted
+    const client = await this.loaded()
+    if (!client?.linkPage || !this.account) throw new SyncError('Sync is off.')
+    return client.linkPage(url)
   }
 
   async syncNow(): Promise<SyncResult> {

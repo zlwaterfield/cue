@@ -86,7 +86,9 @@ Scripts in `apps/desktop/scripts/`: `dev.mjs`, `release.mjs` (sign, notarize, st
    looseEnds.ts    unfinished to-dos from the last 30 days, shown on Today
    store.ts        Store<T>: a small observable store for app-level state
    links.ts        finding links, parsing page previews, fetchPage
+   linkIcon.ts     fetchPageWithIcon: a page, with its icon as a data URL
    linkPages.ts    LinkPages: which links' pages to read, and when
+   publicFetch.ts  fetch for the preview function: public websites only
    linkList.ts     the Links list: collectLinks, filterLinks, grouping
    notes.ts        scratch and the starred notes: pages kept on days in 1000–1099,
                    and links to them from a day (cue://note/<page>)
@@ -233,6 +235,11 @@ account never loads the client. Account changes reach the renderer as `sync:stat
   a `Tx` over the day, `addShared` (`core/editor/share.ts`, which the iPhone editor runs
   for the inbox too), and the same `commit`. On a 200 the extension removes the inbox
   entry; otherwise the app adds it later, with the same ids. See [SYNC.md](SYNC.md#mobile).
+- **Link previews on the web.** A browser can't read another site, so with an account
+  `apps/web/src/links.ts` has `SyncService.linkPage` POST the link to
+  `supabase/functions/preview/index.ts`. That has the auth server check the token, reads the page
+  through `publicFetch` (public addresses only, redirects included) and `fetchPageWithIcon`, and
+  answers with a `LinkPage`, which the browser caches.
 
 ## Where to make common changes
 
@@ -257,7 +264,7 @@ Deno. Its tests are the Mac's unit tests.
 | Add an end-to-end test | `apps/desktop/tests/e2e/<area>.spec.ts`, using `launch()` from `tests/e2e/app.ts` (a throwaway data directory per run). iPhone flows go in `apps/mobile/e2e/*.yaml` (Maestro). | Run with `pnpm test:e2e` (builds `--mode test`, then Playwright), and `pnpm test:sync` for the sync spec. |
 | Release or packaging | `apps/desktop/electron-builder.yml`, `apps/desktop/scripts/release.mjs` and `upload-release.mjs`, the version in `apps/desktop/package.json`, and `src/main/updates.ts` for self-update. The iPhone side is `apps/mobile/app.config.ts` and `scripts/testflight.mjs`. | Only `pnpm release` builds turn on updates (`CUE_UPDATES`, `__CUE_UPDATES__` in `electron.vite.config.mts`). The sync server is baked in from `.env.production.local`. |
 | Change notes | `core/notes.ts` (what a note is, its page, its name, the order), `apps/desktop/src/renderer/src/notes/` (`model.ts`, `actions.ts`, `NoteStrip.tsx`) and `apps/mobile/src/core/notes.ts` / `src/ui/NoteStrip.tsx`. Where a note stands in for a date: `friendlyDate` (`core/dates.ts`), `linkGroup` / `linkDay` (`core/linkList.ts`), `markdownFiles` (`core/portability.ts`) and `pageName` (`core/mcp/server.ts`). | The 1000–1099 range is repeated in `core/dates.ts` and `core/mcp/server.ts`, which don't import `core/notes.ts`. Keep the three in step. Tests: `tests/unit/notes.test.ts`, `tests/e2e/notes.spec.ts`, and `apps/mobile/e2e/notes.yaml`. |
-| Change link previews or the Links list | `core/links.ts` (parsing, `fetchPage`), `core/linkList.ts`, `core/linkPages.ts` (`LinkPages`: when a page is read again), `apps/desktop/src/main/links.ts` (cache, `links:preview`, `links:list`), `renderer/src/store/links.ts`, `ui/Links.tsx`, and `apps/mobile/src/core/links.ts`. | Previews are a local cache (`links.sqlite`), never synced. |
+| Change link previews or the Links list | `core/links.ts` (parsing, `fetchPage`), `core/linkList.ts`, `core/linkPages.ts` (`LinkPages`: when a page is read again), `apps/desktop/src/main/links.ts` (cache, `links:preview`, `links:list`), `renderer/src/store/links.ts`, `ui/Links.tsx`, `apps/mobile/src/core/links.ts`, and for the web `apps/web/src/links.ts` and `supabase/functions/preview`. | Previews are a local cache (`links.sqlite`), never synced. The preview function runs `core/links.ts` too, so deploy it again after changing that. |
 
 ## Decisions
 
