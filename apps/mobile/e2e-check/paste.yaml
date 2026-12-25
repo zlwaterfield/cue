@@ -1,0 +1,18 @@
+appId: app.cue
+name: Paste
+---
+- runFlow: ../e2e/subflows/launch.yaml
+- tapOn: { id: tab-notes }
+- tapOn: { id: note-new }
+- extendedWaitUntil: { visible: { id: tool-hide }, timeout: 5000 }
+- longPressOn: { id: "new-line-.*" }
+- takeScreenshot: paste-0-menu
+- tapOn: "Paste"
+- waitForAnimationToEnd
+- takeScreenshot: paste-1-pasted
+- tapOn: { id: tool-hide }
+- waitForAnimationToEnd
+- takeScreenshot: paste-2-formatted
+- swipe: { start: "50%,30%", end: "50%,75%", duration: 400 }
+- waitForAnimationToEnd
+- takeScreenshot: paste-3-top

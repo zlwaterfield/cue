@@ -1,0 +1,69 @@
+# Markdown in a line: it shows formatted once the line isn't being edited, a tap brings the
+# marks back, and a formatted line swipes like any other.
+appId: app.cue
+name: Formatting
+---
+- runFlow: subflows/launch.yaml
+- extendedWaitUntil:
+    visible:
+      id: tool-hide
+    timeout: 5000
+
+- inputText: "# Trip plan"
+- pressKey: Enter
+- inputText: "Pack **warm** socks"
+- pressKey: Enter
+- inputText: "> quoted words"
+- tapOn:
+    id: tool-hide
+- assertVisible:
+    id: "formatted-h1"
+    text: "Trip plan"
+- assertVisible:
+    id: "formatted-text"
+    text: "Pack warm socks"
+- assertVisible:
+    id: "formatted-quote"
+    text: "quoted words"
+- takeScreenshot: formatting-1-shown
+
+# Editing shows the line as written; leaving it formats it again.
+- tapOn:
+    id: "formatted-h1"
+- extendedWaitUntil:
+    visible:
+      id: tool-hide
+    timeout: 5000
+- assertNotVisible:
+    id: "formatted-h1"
+- assertVisible:
+    id: "0/text:# Trip plan"
+- takeScreenshot: formatting-2-editing
+- tapOn:
+    id: tool-hide
+- assertVisible:
+    id: "formatted-h1"
+
+# Swipes: text becomes a to-do, then done; left sends it to tomorrow, and Undo returns it.
+- swipe:
+    from:
+      id: "formatted-text"
+    direction: RIGHT
+- assertVisible:
+    id: "0/todo:Pack .*warm.* socks"
+- swipe:
+    from:
+      id: "formatted-text"
+    direction: RIGHT
+- assertVisible:
+    id: "0/todo-done:Pack .*warm.* socks"
+- takeScreenshot: formatting-3-done
+- swipe:
+    from:
+      id: "formatted-text"
+    direction: LEFT
+- assertVisible: "Moved to tomorrow"
+- tapOn: "Undo"
+- assertVisible:
+    id: "formatted-text"
+    text: "Pack warm socks"
