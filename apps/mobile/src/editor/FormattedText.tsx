@@ -22,7 +22,7 @@ export const FormattedText = memo(function FormattedText({
   const c = useColors()
   if (line.kind === 'rule') {
     return (
-      <View style={styles.rule} testID="formatted-rule">
+      <View style={styles.rule}>
         <View style={{ height: 1, backgroundColor: c.lineStrong }} />
       </View>
     )
@@ -31,7 +31,7 @@ export const FormattedText = memo(function FormattedText({
   const color = done ? c.text3 : quote ? c.text2 : c.text
   return (
     <View style={[styles.line, quote && [kindStyles.quote, { borderColor: c.lineStrong }]]}>
-      <Text ref={ref} style={[styles.text, !quote && kindStyles[line.kind], title && styles.title, { color }, done && styles.strike]} testID={`formatted-${line.kind}`}>
+      <Text ref={ref} style={[styles.text, !quote && kindStyles[line.kind], title && styles.title, { color }, done && styles.strike]}>
         {line.runs.map((run) => (
           <Text key={run.start} style={[run.bold && styles.bold, run.italic && styles.italic, run.code && [styles.code, { backgroundColor: c.bgSubtle }], decoration(run, done)]}>
             {run.text}

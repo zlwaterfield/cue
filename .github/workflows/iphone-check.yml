@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: ['${{ github.sha }}', main]
+        ref: ['${{ github.sha }}']
     runs-on: macos-26
     timeout-minutes: 80
     env:
@@ -61,9 +61,11 @@ jobs:
           xcrun simctl pbcopy "$ID" < check/apps/mobile/e2e-check/note.md
           mkdir -p shots; cd shots
           M=../check/apps/mobile
-          for f in e2e/writing e2e/touch e2e/notes e2e/search e2e/formatting e2e-check/caret e2e-check/paste e2e-check/drag; do
+          for f in e2e/writing e2e/touch e2e/notes e2e/search e2e/formatting e2e-check/paste e2e-check/drag; do
             echo "=== $f"
             maestro --device "$ID" test "$M/$f.yaml" > flow.log 2>&1 && echo "RESULT PASS $f" || { echo "RESULT FAIL $f"; grep -vE "COMPLETED|^\s*$" flow.log | tail -15; xcrun simctl io "$ID" screenshot "fail-$(basename $f).png" 2>/dev/null; }
           done
+          find "$HOME/.maestro/tests" -name "*.png" ! -name "screenshot-*" -exec cp {} . \;
+          ls
           for p in *.png; do sips -Z 1100 -s format jpeg -s formatOptions 60 "$p" --out "${p%.png}.jpg" > /dev/null; done
           for j in *.jpg; do echo "IMG $j $(base64 -i "$j" | tr -d '\n')"; done

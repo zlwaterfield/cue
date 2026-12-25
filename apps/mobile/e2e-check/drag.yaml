@@ -13,4 +13,4 @@ name: Drag
 - swipe: { start: "50%,40%", end: "50%,30%", duration: 1500 }
 - waitForAnimationToEnd
 - takeScreenshot: drag-2-after
-- assertVisible: { id: "formatted-h1", above: { id: "0/text:first" } }
+- assertVisible: { text: "Heading", above: { id: "0/text:first" } }

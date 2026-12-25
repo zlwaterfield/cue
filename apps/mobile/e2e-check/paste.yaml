@@ -2,6 +2,7 @@ appId: app.cue
 name: Paste
 ---
 - runFlow: ../e2e/subflows/launch.yaml
+- tapOn: { id: tool-hide }
 - tapOn: { id: tab-notes }
 - tapOn: { id: note-new }
 - extendedWaitUntil: { visible: { id: tool-hide }, timeout: 5000 }

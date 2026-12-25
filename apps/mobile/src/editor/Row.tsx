@@ -6,7 +6,7 @@ import { scheduleOnRN } from 'react-native-worklets'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { diffDays } from '@shared/dates'
-import { formatLine, lineKind, sourceOffset } from '@shared/formatting'
+import { formatLine, lineKind, sourceOffset, type FormattedLine } from '@shared/formatting'
 import { soleLink } from '@shared/links'
 import { isNotePage, SCRATCH, soleNote } from '@shared/notes'
 import type { ISODate } from '@shared/types'
@@ -369,6 +369,12 @@ export const Row = memo(function Row({
   const markerGesture = useCompetingGestures(markerLift, markerTap)
   const bodyGesture = useCompetingGestures(bodyLift, swipeGesture, bodyTap)
 
+  // For end-to-end tests: depth, type and text, e.g. "1/todo-done:Book flights".
+  const testID = ghost ? `new-line-${date}` : `${depth}/${item.type}${done ? '-done' : ''}:${item.text}`
+  const label = ghost ? 'New line' : item.type === 'todo' ? (done ? 'Completed to-do' : 'To-do') : item.type === 'bullet' ? 'Bullet' : 'Text'
+  // What the marker, swipes and drag do, for VoiceOver's actions rotor.
+  const actions = ghost ? undefined : [...(link ? LINK_ACTIONS : note ? NOTE_ACTIONS : []), ...ACCESSIBILITY_ACTIONS[item.type === 'todo' ? (done ? 'done' : 'todo') : 'other']]
+
   return (
     <Animated.View
       style={[styles.row, position]}
@@ -433,16 +439,24 @@ export const Row = memo(function Row({
                 (link || note || formatted) && styles.behind
               ]}
               nativeID={`line-${id}`}
-              // For end-to-end tests: depth, type and text, e.g. "1/todo-done:Book flights".
-              testID={ghost ? `new-line-${date}` : `${depth}/${item.type}${done ? '-done' : ''}:${item.text}`}
-              accessibilityLabel={ghost ? 'New line' : item.type === 'todo' ? (done ? 'Completed to-do' : 'To-do') : item.type === 'bullet' ? 'Bullet' : 'Text'}
-              // What the marker, swipes and drag do, for VoiceOver's actions rotor.
-              accessibilityActions={
-                ghost ? undefined : [...(link ? LINK_ACTIONS : note ? NOTE_ACTIONS : []), ...ACCESSIBILITY_ACTIONS[item.type === 'todo' ? (done ? 'done' : 'todo') : 'other']]
-              }
+              testID={testID}
+              accessibilityLabel={label}
+              accessibilityActions={actions}
               onAccessibilityAction={(e) => onAccessibilityAction(id, e.nativeEvent.actionName)}
             />
-            {formatted ? <FormattedText ref={shown} line={formatted} done={!!done} title={isTitle} /> : null}
+            {formatted ? (
+              // The input behind is hidden from VoiceOver too, so this stands in for it.
+              <View
+                accessible
+                testID={testID}
+                accessibilityLabel={spoken(label, formatted)}
+                accessibilityRole={/^h\d$/.test(formatted.kind) ? 'header' : undefined}
+                accessibilityActions={actions}
+                onAccessibilityAction={(e) => onAccessibilityAction(id, e.nativeEvent.actionName)}
+              >
+                <FormattedText ref={shown} line={formatted} done={!!done} title={isTitle} />
+              </View>
+            ) : null}
             {link ? <LinkLine url={link} done={!!done} icon={!hangingLink} onWidth={(w) => (linkWidth.current = w)} /> : null}
             {note ? <NoteLine note={note} done={!!done} icon={!hangingNote} onWidth={(w) => (linkWidth.current = w)} /> : null}
           </View>
@@ -451,6 +465,12 @@ export const Row = memo(function Row({
     </Animated.View>
   )
 })
+
+/** What VoiceOver says for a formatted line: what it is, unless it's only text, then its words. */
+function spoken(label: string, line: FormattedLine): string {
+  const words = line.kind === 'rule' ? 'Divider' : line.runs.map((run) => run.text).join('')
+  return label === 'Text' ? words : `${label}, ${words}`
+}
 
 /** A line opened from search lights up briefly. */
 function Glow({ at }: { at: number }) {
