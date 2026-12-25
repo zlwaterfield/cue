@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Linking, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
+import { Linking, StyleSheet, TextInput, View, type Text, type TextInputInstance } from 'react-native'
 import { GestureDetector, GestureStateManager, State, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
 import Animated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
@@ -7,16 +7,18 @@ import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { useStore } from '@shared-react/hooks'
 import { diffDays } from '@shared/dates'
+import { formatLine, lineKind, sourceOffset, type FormattedLine } from '@shared/formatting'
 import { soleLink } from '@shared/links'
 import { isNotePage, SCRATCH, soleNote } from '@shared/notes'
 import type { ISODate } from '@shared/types'
-import { focusAt } from '../../modules/cue-native'
+import { characterAt, focusAt } from '../../modules/cue-native'
 import { itemStore } from '../core/app'
 import { showToast, ui } from '../core/ui'
 import { usePaneWidth } from '../ui/pane'
 import { colors, metrics, useColors } from '../ui/theme'
 import { editor } from './controller'
 import { beginDrag, drag, dragTop, resetDrag, scrollStateOf, updateDrag } from './drag'
+import { FormattedText, kindStyles } from './FormattedText'
 import { useItem } from './hooks'
 import { LinkIcon, LinkLine, NoteIcon, NoteLine } from './LinkLine'
 import { Marker } from './Marker'
@@ -123,19 +125,23 @@ const dropped = (date: ISODate, id: string, index: number, depth: number): void 
  *
  * A line that is only a link shows its page instead (`LinkLine`) while it isn't being
  * edited, and one that links to a note shows the note (`NoteLine`). Tapping the page (or
- * its icon) opens it; tapping the space beside it edits the link.
+ * its icon) opens it; tapping the space beside it edits the link. A line with Markdown in
+ * it shows formatted (`FormattedText`) until it's edited.
  */
 export const Row = memo(function Row({
   id,
   date,
   depth,
   empty,
+  code,
   title
 }: {
   id: string
   date: ISODate
   depth: number
   empty?: boolean
+  /** Between ``` fences, where Markdown is only text. */
+  code?: boolean
   /** A starred note's first line, which is its name: set as the page's title. */
   title?: boolean
 }) {
@@ -173,6 +179,11 @@ export const Row = memo(function Row({
   // so the row would keep its old height. Typing measures fine. After such an edit the
   // input is laid out once more, straight away, which measures the new text.
   const text = item?.text ?? ''
+  const type = item?.type ?? 'text'
+  const formatted = useMemo(() => (focused || code || link || note ? null : formatLine(text, type)), [focused, code, link, note, text, type])
+  const shown = useRef<ComponentRef<typeof Text>>(null)
+  const lineStyle = kindStyles[code ? 'text' : lineKind(text, type)]
+  const isTitle = !!title && type === 'text'
   const typed = useRef(text)
   const [remeasure, setRemeasure] = useState(false)
   useLayoutEffect(() => {
@@ -362,6 +373,14 @@ export const Row = memo(function Row({
         return
       }
       const fallback = (): void => editor.focus(id, item?.text.length ?? 0)
+      if (formatted) {
+        // The tap is on the line as it reads; the caret goes to the same character as written.
+        void characterAt(shown.current, e.absoluteX, e.absoluteY).then((count) => {
+          if (count >= 0) editor.focus(id, sourceOffset(formatted, text, count))
+          else fallback()
+        }, fallback)
+        return
+      }
       void focusAt(input.current, e.absoluteX, e.absoluteY).then((offset) => {
         if (offset >= 0) editor.onSelection(id, { start: offset, end: offset })
         else fallback()
@@ -380,6 +399,12 @@ export const Row = memo(function Row({
 
   const markerGesture = useCompetingGestures(markerLift, markerTap)
   const bodyGesture = useCompetingGestures(bodyLift, swipeGesture, bodyTap)
+
+  // For end-to-end tests: depth, type and text, e.g. "1/todo-done:Book flights".
+  const testID = ghost ? `new-line-${date}` : `${depth}/${item.type}${done ? '-done' : ''}:${item.text}`
+  const label = ghost ? 'New line' : item.type === 'todo' ? (done ? 'Completed to-do' : 'To-do') : item.type === 'bullet' ? 'Bullet' : 'Text'
+  // What the marker, swipes and drag do, for VoiceOver's actions rotor.
+  const actions = ghost ? undefined : [...(link ? LINK_ACTIONS : note ? NOTE_ACTIONS : []), ...ACCESSIBILITY_ACTIONS[item.type === 'todo' ? (done ? 'done' : 'todo') : 'other']]
 
   return (
     <Animated.View
@@ -438,17 +463,35 @@ export const Row = memo(function Row({
               placeholderTextColor={c.text3}
               selectionColor={c.accent}
               autoCapitalize="sentences"
-              style={[styles.text, title && (!item || item.type === 'text') && styles.title, { color: done ? c.text3 : c.text }, done && styles.done, remeasure && styles.remeasure, (link || note) && styles.behind]}
+              style={[
+                styles.text,
+                lineStyle,
+                { borderColor: c.lineStrong },
+                isTitle && styles.title,
+                { color: done ? c.text3 : c.text },
+                done && styles.done,
+                remeasure && styles.remeasure,
+                (link || note || formatted) && styles.behind
+              ]}
               nativeID={`line-${id}`}
-              // For end-to-end tests: depth, type and text, e.g. "1/todo-done:Book flights".
-              testID={ghost ? `new-line-${date}` : `${depth}/${item.type}${done ? '-done' : ''}:${item.text}`}
-              accessibilityLabel={ghost ? 'New line' : item.type === 'todo' ? (done ? 'Completed to-do' : 'To-do') : item.type === 'bullet' ? 'Bullet' : 'Text'}
-              // What the marker, swipes and drag do, for VoiceOver's actions rotor.
-              accessibilityActions={
-                ghost ? undefined : [...(link ? LINK_ACTIONS : note ? NOTE_ACTIONS : []), ...ACCESSIBILITY_ACTIONS[item.type === 'todo' ? (done ? 'done' : 'todo') : 'other']]
-              }
+              testID={testID}
+              accessibilityLabel={label}
+              accessibilityActions={actions}
               onAccessibilityAction={(e) => onAccessibilityAction(id, e.nativeEvent.actionName)}
             />
+            {formatted ? (
+              // The input behind is hidden from VoiceOver too, so this stands in for it.
+              <View
+                accessible
+                testID={testID}
+                accessibilityLabel={spoken(label, formatted)}
+                accessibilityRole={/^h\d$/.test(formatted.kind) ? 'header' : undefined}
+                accessibilityActions={actions}
+                onAccessibilityAction={(e) => onAccessibilityAction(id, e.nativeEvent.actionName)}
+              >
+                <FormattedText ref={shown} line={formatted} done={!!done} title={isTitle} />
+              </View>
+            ) : null}
             {link ? <LinkLine url={link} done={!!done} icon={!hangingLink} onWidth={(w) => (linkWidth.current = w)} /> : null}
             {note ? <NoteLine note={note} done={!!done} icon={!hangingNote} onWidth={(w) => (linkWidth.current = w)} /> : null}
           </View>
@@ -457,6 +500,12 @@ export const Row = memo(function Row({
     </Animated.View>
   )
 })
+
+/** What VoiceOver says for a formatted line: what it is, unless it's only text, then its words. */
+function spoken(label: string, line: FormattedLine): string {
+  const words = line.kind === 'rule' ? 'Divider' : line.runs.map((run) => run.text).join('')
+  return label === 'Text' ? words : `${label}, ${words}`
+}
 
 /** A line opened from search lights up briefly. */
 function Glow({ at }: { at: number }) {

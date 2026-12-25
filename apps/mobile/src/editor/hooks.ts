@@ -5,7 +5,7 @@ import { itemStore, sync } from '../core/app'
 import type { SyncStatus } from '../core/sync'
 import { ui } from '../core/ui'
 
-export const { useItem, useOutline } = itemHooks(itemStore)
+export const { useItem, useOutline, useCodeLines } = itemHooks(itemStore)
 
 /**
  * A day's notes may still be on their way: the first download onto this phone hasn't

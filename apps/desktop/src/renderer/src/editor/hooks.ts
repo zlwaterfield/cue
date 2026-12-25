@@ -6,7 +6,7 @@ import { itemStore } from '../store/items'
 import { ui, type Selection } from '../store/ui'
 import { controller } from './controller'
 
-export const { useItem, useOutline } = itemHooks(itemStore)
+export const { useItem, useOutline, useCodeLines } = itemHooks(itemStore)
 
 export function useIsSelected(id: string): boolean {
   return useSyncExternalStore(ui.subscribe, () => controller.isSelected(id, ui.get().selection))

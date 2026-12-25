@@ -564,7 +564,8 @@ button:focus-visible {
   padding-left: calc(var(--depth) * var(--indent));
 }
 
-.row .text {
+.row .text,
+.formatted {
   flex: 1;
   min-width: 0;
   padding: var(--row-padding) 8px var(--row-padding) 0;
@@ -637,7 +638,8 @@ button:focus-visible {
   color: var(--on-accent);
 }
 
-.row.is-done .text {
+.row.is-done .text,
+.row.is-done .formatted {
   color: var(--text-3);
   text-decoration: line-through;
   text-decoration-color: color-mix(in srgb, var(--text-3) 70%, transparent);
@@ -654,6 +656,89 @@ button:focus-visible {
   overflow: hidden;
   opacity: 0;
   pointer-events: none;
+}
+
+/* A line with Markdown in it shows formatted; its editable waits behind it, at its full height. */
+.row.is-formatted .text {
+  position: absolute;
+  top: 0;
+  left: calc(var(--depth) * var(--indent) + var(--marker));
+  right: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.row.is-h1 {
+  --row-font: 23px;
+  --row-line: 32px;
+  --row-pad: 6px;
+}
+
+.row.is-h2 {
+  --row-font: 19px;
+  --row-line: 28px;
+  --row-pad: 5px;
+}
+
+.row.is-h3 {
+  --row-font: 16.5px;
+  --row-line: 25px;
+  --row-pad: 4px;
+}
+
+:is(.row.is-h1, .row.is-h2, .row.is-h3) :is(.text, .formatted) {
+  font-family: var(--font-display);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.row.is-quote :is(.text, .formatted) {
+  padding-left: 12px;
+  box-shadow: inset 2px 0 var(--line-strong);
+  color: var(--text-2);
+}
+
+.formatted hr {
+  margin: calc(var(--row-line-height) / 2) 0;
+  border: 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+.f-bold {
+  font-weight: 650;
+}
+
+.f-italic {
+  font-style: italic;
+}
+
+.f-strike {
+  text-decoration: line-through;
+}
+
+.f-code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.formatted a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  text-decoration-thickness: 1px;
+  cursor: text;
+}
+
+.row.is-done .formatted a {
+  color: inherit;
+  text-decoration-line: underline line-through;
+}
+
+.formatted a.f-strike {
+  text-decoration-line: underline line-through;
 }
 
 .link-line {
@@ -2132,7 +2217,8 @@ kbd.is-text {
   margin-bottom: 8px;
 }
 
-.day.is-starred .rows > .row:first-child .text {
+.day.is-starred .rows > .row:first-child .text,
+.day.is-starred .rows > .row:first-child .formatted {
   font-family: var(--font-display);
   font-weight: 650;
   letter-spacing: -0.022em;

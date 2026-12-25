@@ -1,4 +1,5 @@
 import { addDays, diffDays } from './dates'
+import { plainText } from './formatting'
 import type { Row } from './outline'
 import type { ISODate, Item } from './types'
 
@@ -32,11 +33,11 @@ export interface NoteSource {
   get(id: string): Item | undefined
 }
 
-/** A starred note is named by its first line. */
+/** A starred note is named by its first line, without its Markdown marks. */
 export function noteTitle(source: NoteSource, date: ISODate): string {
   if (date === SCRATCH) return 'Scratch'
   const first = source.outline(date)[0]
-  return (first && source.get(first.id)?.text.trim()) || 'Untitled'
+  return plainText((first && source.get(first.id)?.text) ?? '') || 'Untitled'
 }
 
 /** When a note was started: its oldest line. */

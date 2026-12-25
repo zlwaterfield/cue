@@ -3,7 +3,7 @@ import { itemStore } from '../store/items'
 import { ui } from '../store/ui'
 import { backend } from '../data/backend'
 import { controller, ghostId } from './controller'
-import { offsetWithin, rangeFromPoint } from './dom'
+import { offsetWithin, rangeFromPoint, setOffsets } from './dom'
 import { hasMod } from './keys'
 import { linkAt } from '@shared/links'
 import * as ops from '@shared/editor/ops'
@@ -271,6 +271,22 @@ export function beginTextPointer(e: React.MouseEvent<HTMLElement>, id: string, d
     window.removeEventListener('mousemove', onMove)
     window.removeEventListener('mouseup', onUp)
     document.body.classList.remove('is-selecting')
+  }
+  window.addEventListener('mousemove', onMove)
+  window.addEventListener('mouseup', onUp)
+}
+
+/** Drag on from a caret just placed at `anchor`, selecting text for as long as the pointer stays on the line. */
+export function extendFrom(id: string, anchor: number): void {
+  const onMove = (ev: MouseEvent): void => {
+    const el = document.activeElement as HTMLElement | null
+    if (!(ev.buttons & 1) || el?.dataset.editableId !== id) return
+    const hit = rangeFromPoint(ev.clientX, ev.clientY)
+    if (hit && el.contains(hit.node)) setOffsets(el, anchor, offsetWithin(el, hit.node, hit.offset))
+  }
+  const onUp = (): void => {
+    window.removeEventListener('mousemove', onMove)
+    window.removeEventListener('mouseup', onUp)
   }
   window.addEventListener('mousemove', onMove)
   window.addEventListener('mouseup', onUp)
