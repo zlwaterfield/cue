@@ -1,4 +1,5 @@
 import type { LinkResults } from '@shared/linkList'
+import type { LinkPreview } from '@shared/links'
 import type { CueBridge, Item, SyncResult, SyncState } from '@shared/types'
 
 /** What the page needs to know before it opens Cue. */
@@ -28,7 +29,7 @@ export interface Unsaved {
 
 /** The calls the worker answers. The rest of `CueBridge` belongs to the page. */
 export interface WorkerApi
-  extends Pick<CueBridge, 'loadDates' | 'saveItems' | 'search' | 'datesWithItems' | 'datesWithOpenTodos' | 'getSettings' | 'setSettings'> {
+  extends Pick<CueBridge, 'loadDates' | 'saveItems' | 'search' | 'datesWithItems' | 'datesWithOpenTodos' | 'getSettings' | 'setSettings' | 'linkPreview'> {
   links(query: string, limit?: number): Promise<LinkResults>
   /** The whole Markdown tree in one zip, or null if nothing is written yet. */
   exportMarkdown(): Promise<{ zip: Uint8Array<ArrayBuffer>; count: number } | null>
@@ -89,5 +90,7 @@ export type Message =
   | { type: 'sync'; state: SyncState }
   /** Lines that changed on another device or came from a backup, already stored. */
   | { type: 'items'; items: Item[] }
+  /** A link's page has been read, or couldn't be. */
+  | { type: 'link'; url: string; preview: LinkPreview | null }
   /** Signing in to `email` with `lines` lines already here. Sign-in waits for `answerJoin`. */
   | { type: 'join'; email: string; lines: number }

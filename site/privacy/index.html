@@ -51,7 +51,7 @@
 
   <header>
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated December 22, 2026</p>
+    <p class="updated">Last updated December 25, 2026</p>
   </header>
 
   <aside class="short">
@@ -128,7 +128,7 @@
           requests on to Supabase. Your notes go straight from the browser to Supabase.</li>
       </ul>
       <p>That is the whole list. The only servers Cue has are the Postgres database at
-        Supabase, with the sign-in and the assistant endpoint that sit on it, and the ones that
+        Supabase, with the sign-in and the small functions (for assistants, sharing and link previews) that sit on it, and the ones that
         serve this website and Cue on the web.
         They may store and process data in the United States and other countries.</p>
     </section>
@@ -142,7 +142,10 @@
           <a href="/oauth/consent">usecue.today/oauth/consent</a>.</li>
         <li><strong>Link previews.</strong> On the Mac and iPhone, when a line is only a link, your
           device fetches that page to show its title and image, just as if you’d opened it. Cue’s
-          servers aren’t involved.</li>
+          servers aren’t involved. On the web, a browser can’t do that, so if you have an account,
+          Cue’s server at Supabase fetches the pages you’ve linked to and passes on their title,
+          image and a little of their text. The site sees the server, not you, and the server
+          doesn’t keep the link or the page. Without an account, no page is fetched.</li>
         <li><strong>Reporting an issue</strong> opens GitHub, where what you post is public.</li>
       </ul>
     </section>

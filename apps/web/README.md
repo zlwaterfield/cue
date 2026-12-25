@@ -30,6 +30,7 @@ itself, imported from `apps/desktop/src/renderer`, and the repository is `core/`
 | `src/signIn.tsx`, `src/signIn.css` | The sign-in page, and coming back from Apple's. |
 | `src/bridge.ts` | `CueBridge` in a page: storage and sync go to the worker, the rest is browser APIs. |
 | `src/worker.ts` | Holds the database (`Repository`) and syncs it (`core/sync/service.ts`). |
+| `src/links.ts` | Link previews: the cache (`links.sqlite`), and asking the sync server for a page. |
 | `src/updates.ts` | Notices a newer version of the site (`version.json`) and offers to reload. |
 | `src/ask.ts` | The Mac's alerts, as a dialog. |
 | `src/files.ts` | The Mac's save and open panels, as a download and a file picker. |
@@ -47,7 +48,9 @@ itself, imported from `apps/desktop/src/renderer`, and the repository is `core/`
 - **No daily snapshots** and no data folder to show (`macOnly`).
 - **Offline,** an open page keeps working and syncs when the connection is back. Opening or
   reloading Cue needs one: there's no service worker to serve the page itself.
-- **No link previews.** A page can't read another site to preview it.
+- **Link previews need an account.** A page can't read another site, so the sync server reads it
+  (`supabase/functions/preview`, [SYNC.md](../../docs/SYNC.md)). Without an account no link leaves
+  the browser, and lines show the link's address, as they do on a server without that function.
 - **Without an account** a line above the title bar says the notes might not be saved.
 - **Signing out** removes the notes from the browser. More on accounts, and on going without, in
   [SYNC.md](../../docs/SYNC.md#web).

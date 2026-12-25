@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { fromRow, LINK_PAGES, LinkPages, toRow, type LinkPageRow } from '@shared/linkPages'
-import { fetchPage, type LinkPage, type LinkPreview } from '@shared/links'
+import { fetchPageWithIcon } from '@shared/linkIcon'
+import type { LinkPreview } from '@shared/links'
 
 /**
  * Previews for lines that are only a link, kept on this Mac in their own file, apart from
@@ -9,8 +10,6 @@ import { fetchPage, type LinkPage, type LinkPreview } from '@shared/links'
  * from the web itself.
  */
 
-const ICON_TIMEOUT = 5000
-const ICON_MAX_BYTES = 200_000
 const SCHEMA = 2
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
@@ -22,7 +21,7 @@ export class LinkPreviews {
 
   constructor(
     file: string,
-    private fetch: Fetch,
+    fetch: Fetch,
     onPreview: (url: string, preview: LinkPreview | null) => void
   ) {
     try {
@@ -47,7 +46,7 @@ export class LinkPreviews {
         get: (url) => fromRow(read.get(url) as unknown as LinkPageRow | undefined),
         set: (url, page) => void write.run(...toRow(url, page))
       },
-      (url) => this.load(url),
+      (url) => fetchPageWithIcon(url, fetch),
       onPreview
     )
   }
@@ -105,45 +104,6 @@ export class LinkPreviews {
       this.db.close()
     } catch {
       // already closed
-    }
-  }
-
-  private async load(url: string): Promise<LinkPage> {
-    const { preview, search } = await fetchPage(url, this.fetch as never)
-    return { preview: { ...preview, icon: preview.icon ? await this.iconData(preview.icon) : null }, search }
-  }
-
-  /** A page's icon as a data URL, or null if it isn't a small image. */
-  private async iconData(url: string): Promise<string | null> {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), ICON_TIMEOUT)
-    try {
-      const res = await this.fetch(url, { signal: controller.signal, redirect: 'follow' })
-      if (!res.ok) return null
-      let type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
-      // Favicons are often served without an image type.
-      if (!type.startsWith('image/') && /\.ico(?:$|\?)/i.test(url)) type = 'image/x-icon'
-      if (!type.startsWith('image/') || type.includes('svg')) return null
-      if (Number(res.headers.get('content-length') ?? 0) > ICON_MAX_BYTES || !res.body) return null
-      // Read up to the limit and no further, whatever the server says the size is.
-      const chunks: Uint8Array[] = []
-      let size = 0
-      const reader = res.body.getReader()
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        size += value.byteLength
-        if (size > ICON_MAX_BYTES) {
-          void reader.cancel().catch(() => {})
-          return null
-        }
-        chunks.push(value)
-      }
-      return size ? `data:${type};base64,${Buffer.concat(chunks).toString('base64')}` : null
-    } catch {
-      return null
-    } finally {
-      clearTimeout(timer)
     }
   }
 }

@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { LinkPage } from '../links'
 import { TERMS_VERSION } from '../terms'
 import { NOT_AN_EMAIL } from '../text'
 import type { ISODate, Item, SignInMethod } from '../types'
@@ -289,6 +290,18 @@ export class SupabaseSync implements SyncTransport {
       .retry(false)
     if (error) throw transportError(error, status)
     return data as Item[]
+  }
+
+  /**
+   * Have the server read a link's page (`supabase/functions/preview`), for the web app, which
+   * can't. Rejects when it couldn't, or on a server without that function.
+   */
+  async linkPage(url: string): Promise<LinkPage> {
+    await this.ready()
+    const { data, error } = await this.client.functions.invoke<LinkPage>('preview', { body: { url } })
+    if (error) throw error
+    if (!data?.preview) throw new SyncError('The server sent no link preview.')
+    return data
   }
 
   /* -------------------------------------------------------------- Realtime */
