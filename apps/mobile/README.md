@@ -233,6 +233,8 @@ simulator, against the local sync server:
   shortcuts, toolbar types and indent, Backspace, undo
 - **touch**: marker taps, swipes, the undo toast, drag to reorder and to nest, and
   swiping the page to the next and previous day
+- **formatting**: Markdown shows formatted until the line is edited, a tap puts the caret where
+  it landed, and a formatted line swipes and reads out to VoiceOver like any other
 - **search**: the prompt before typing, results as you type, "No matches", and opening a
   result
 - **sync**: a line from the phone reaches the account, and a line pushed by another device
