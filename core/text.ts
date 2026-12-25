@@ -7,6 +7,7 @@
 const COMBINING = /[̀-ͯ]/
 
 /** ASCII has no accents and lowercases one for one, so most lines skip the walk below. */
+// oxlint-disable-next-line no-control-regex -- ASCII starts with them
 const isASCII = (text: string): boolean => /^[\x00-\x7f]*$/.test(text)
 
 export function fold(text: string): string {

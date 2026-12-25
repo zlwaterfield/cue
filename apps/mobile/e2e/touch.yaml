@@ -1,7 +1,7 @@
 # Touch: tap a bullet to make it a to-do and a box to check it, swipe right to advance a
 # line (to-do, then done), swipe left to send it to tomorrow (with Undo), and long-press
 # to drag: up and down to reorder, sideways to nest. Swiping the page off the lines turns
-# to the next or previous day.
+# to the next or previous day. The line being edited swipes too, keeping the keyboard up.
 #
 # The drag steps use screen positions measured on an iPhone 17 Pro.
 appId: app.cue
@@ -92,3 +92,30 @@ name: Touch
     text: "Today"
 - assertVisible:
     id: "1/todo-done:Bravo"
+
+# The line being edited swipes too, and the keyboard stays up. Right makes it a to-do;
+# left sends it to tomorrow and the caret goes on to the next line. Undo brings it back.
+- tapOn:
+    id: "0/bullet:Charlie"
+- assertVisible:
+    id: tool-hide
+- swipe:
+    from:
+      id: "0/bullet:Charlie"
+    direction: RIGHT
+- assertVisible:
+    id: "0/todo:Charlie"
+- assertVisible:
+    id: tool-hide
+- swipe:
+    from:
+      id: "0/todo:Charlie"
+    direction: LEFT
+- assertVisible: "Moved to tomorrow"
+- assertNotVisible:
+    id: "0/todo:Charlie"
+- assertVisible:
+    id: tool-hide
+- tapOn: "Undo"
+- assertVisible:
+    id: "0/todo:Charlie"

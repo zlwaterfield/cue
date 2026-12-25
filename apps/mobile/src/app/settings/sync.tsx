@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Alert } from 'react-native'
 import { router } from 'expo-router'
+import { useStore } from '@shared-react/hooks'
 import { statusLine } from '@shared/sync/status'
 import { sync } from '../../core/app'
-import { useStore } from '../../core/store'
 import { Row, Section, SettingsScreen } from '../../ui/SettingsList'
 
 /**
@@ -67,7 +67,7 @@ export default function Sync() {
   return (
     <SettingsScreen title="Sync">
       <Section footnote={statusLine(state, now)}>
-        <Row label={state.email} action="Sync Now" onPress={syncNow} disabled={syncing || state.status === 'syncing'} />
+        <Row label={state.email} action="Sync Now" onPress={() => void syncNow()} disabled={syncing || state.status === 'syncing'} />
       </Section>
 
       <Section footnote="Every note stays on this iPhone. Turn sync back on any time.">

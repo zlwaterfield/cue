@@ -1,12 +1,12 @@
 import { Pressable, StyleSheet, Text, useColorScheme } from 'react-native'
 import Animated, { FadeInDown, FadeOutDown, useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useStore } from '../core/store'
 import { ui } from '../core/ui'
 import { editor } from '../editor/controller'
 import { TOOLBAR_SPACE } from '../editor/Toolbar'
 import { tabBarSpace } from './TabBar'
 import { usePaneWidth } from './pane'
+import { useStore } from '@shared-react/hooks'
 import { useColors } from './theme'
 
 /** A quiet confirmation after a move or a delete, with Undo. Sits above the keyboard, or the tabs. */

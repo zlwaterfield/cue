@@ -88,7 +88,7 @@ test('a link the page has not answered for shows its address', async () => {
 test('⌘L lists every link, finds one by what its page says, opens it, and shows its line', async () => {
   const { app, page } = cue
   await typeLines(page, `${site}/post`, `read ${site}/notes before friday`, 'no link here')
-  await page.keyboard.press('ControlOrMeta+l')
+  await page.keyboard.press('Meta+l')
   const list = page.getByRole('dialog', { name: 'Links' })
   const items = list.locator('.links-item')
   // Newest day first, in page order: both links, under this week, with their pages.
@@ -103,13 +103,13 @@ test('⌘L lists every link, finds one by what its page says, opens it, and show
   await page.keyboard.type('afternoon')
   await expect(items).toHaveCount(1)
   await expect(items.locator('.links-title')).toHaveText('Release notes')
-  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('Meta+a')
   await page.keyboard.type('friday merge')
   await expect(items).toHaveCount(1)
-  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('Meta+a')
   await page.keyboard.type('nothing like it')
   await expect(list.locator('.palette-empty')).toHaveText('No matching links')
-  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('Meta+a')
   await page.keyboard.press('Backspace')
   await expect(items).toHaveCount(2)
 
@@ -127,9 +127,9 @@ test('⌘L lists every link, finds one by what its page says, opens it, and show
   expect(await focusedText(page)).toBe(`read ${site}/notes before friday`)
 
   // ⌘L again closes it.
-  await page.keyboard.press('ControlOrMeta+l')
+  await page.keyboard.press('Meta+l')
   await expect(list).toBeVisible()
-  await page.keyboard.press('ControlOrMeta+l')
+  await page.keyboard.press('Meta+l')
   await expect(list).toHaveCount(0)
 })
 
@@ -154,7 +154,7 @@ test('the list reaches every link, however many, a page at a time', async () => 
     }))
     await window.cue!.saveItems(items as never)
   })
-  await page.keyboard.press('ControlOrMeta+l')
+  await page.keyboard.press('Meta+l')
   const list = page.getByRole('dialog', { name: 'Links' })
   const items = list.locator('.links-item')
   await expect(list.locator('.links-count')).toHaveText('250 links')
@@ -167,8 +167,8 @@ test('the list reaches every link, however many, a page at a time', async () => 
   }
 
   // ↑ from the top wraps to the oldest link, asking for it if it isn't there yet.
-  await page.keyboard.press('ControlOrMeta+l')
-  await page.keyboard.press('ControlOrMeta+l')
+  await page.keyboard.press('Meta+l')
+  await page.keyboard.press('Meta+l')
   await expect(items).toHaveCount(100)
   await page.keyboard.press('ArrowUp')
   await expect(items).toHaveCount(250)

@@ -4,10 +4,10 @@ import { KeyboardStickyView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { SymbolView, type SFSymbol } from 'expo-symbols'
-import { useStore } from '../core/store'
 import { ui } from '../core/ui'
 import { useColors } from '../ui/theme'
 import { editor } from './controller'
+import { useStore } from '@shared-react/hooks'
 import { useItem } from './hooks'
 
 const BAR_HEIGHT = 46

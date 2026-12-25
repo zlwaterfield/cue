@@ -62,6 +62,17 @@ async function accountless(browser: Browser): Promise<{ page: Page; context: Bro
   return { page, context }
 }
 
+/** Settings' own sign-in form, once it's open. */
+async function signInFromSettings(page: Page, email: string): Promise<void> {
+  await page.getByLabel('Email').fill(email)
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Send Code' }).click({ timeout: 500 })
+    await expect(page.getByLabel('Sign-in code')).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await page.getByLabel('Sign-in code').fill(await signInCode(email))
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click()
+}
+
 /** A line in this browser from before it had an account. */
 const leaveLine = (page: Page, text: string) =>
   page.evaluate(async (text) => {
@@ -165,23 +176,13 @@ test('signing in later keeps what was written, and signing out asks for an accou
   await notice(page).getByRole('button').click()
   await expect(page.getByText('You’re not signed in')).toBeVisible()
   await page.getByRole('button', { name: 'Sign In…' }).click()
-  const sendCode = async (): Promise<void> => {
-    await page.getByLabel('Email').fill(email)
-    await expect(async () => {
-      await page.getByRole('button', { name: 'Send Code' }).click({ timeout: 500 })
-      await expect(page.getByLabel('Sign-in code')).toBeVisible({ timeout: 1000 })
-    }).toPass()
-    await page.getByLabel('Sign-in code').fill(await signInCode(email))
-    await page.getByRole('button', { name: 'Sign In', exact: true }).click()
-  }
-
   // Cancelling leaves everything as it was.
-  await sendCode()
+  await signInFromSettings(page, email)
   await page.getByRole('dialog', { name: 'Add this browser’s notes to your account?' }).getByRole('button', { name: 'Cancel' }).click()
   await expect(notice(page)).toBeVisible()
   expect(await state(page)).toMatchObject({ email: null })
   await page.getByRole('button', { name: 'Sign In…' }).click()
-  await sendCode()
+  await signInFromSettings(page, email)
   await page.getByRole('button', { name: 'Add Notes' }).click()
   await synced(page)
   await expect(notice(page)).toHaveCount(0)
@@ -581,6 +582,87 @@ test.describe('Sign in with Apple', () => {
     const { page, context } = await device(browser)
     await button(page).click()
     await expect(page.getByRole('alert')).toHaveText('This sync server doesn’t offer Sign in with Apple. Use your email instead.')
+    await context.close()
+  })
+})
+
+test.describe('link previews', () => {
+  const PAGE = 'https://example.com/post'
+  const line = (page: Page) => page.locator(`[data-link="${PAGE}"]`)
+
+  /** The server's function that reads pages, answering for one page. Returns what it was asked. */
+  async function pages(context: BrowserContext): Promise<string[]> {
+    const asked: string[] = []
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, x-client-info, apikey, content-type' }
+    await context.route('**/functions/v1/preview', (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+      const { url } = route.request().postDataJSON() as { url: string }
+      asked.push(url)
+      const icon = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
+      const preview = { url, title: 'What the page says', byline: 'Example', description: null, icon }
+      return route.fulfill({ headers, json: { preview, search: 'what the page says somewhere further down' } })
+    })
+    return asked
+  }
+
+  test('a line that is only a link shows its page, and is kept', async ({ browser }) => {
+    const { page, context } = await device(browser)
+    const asked = await pages(context)
+    await signIn(page, testEmail('preview'))
+    await page.keyboard.type(PAGE)
+    await page.keyboard.press('Enter')
+    await expect(line(page)).toHaveText('What the page says Example')
+    await expect(line(page).locator('img')).toBeVisible()
+    await synced(page)
+
+    await page.reload()
+    await expect(line(page)).toHaveText('What the page says Example')
+    // The Links list finds it by its page.
+    await page.keyboard.press('ControlOrMeta+l')
+    await page.keyboard.type('further down')
+    await expect(page.getByRole('dialog').getByText('What the page says')).toBeVisible()
+    expect(asked).toEqual([PAGE])
+    await context.close()
+  })
+
+  test('without an account no link leaves the browser, until signing in', async ({ browser }) => {
+    const { page, context } = await accountless(browser)
+    const asked = await pages(context)
+    await page.keyboard.type(PAGE)
+    await page.keyboard.press('Enter')
+    await expect(line(page)).toHaveText('example.com/post')
+    await page.keyboard.press('ControlOrMeta+l')
+    await expect(page.getByRole('dialog').getByText('example.com/post')).toBeVisible()
+    await page.keyboard.press('Escape')
+    expect(asked).toEqual([])
+
+    await notice(page).getByRole('button').click()
+    await page.getByRole('button', { name: 'Sign In…' }).click()
+    await signInFromSettings(page, testEmail('preview-later'))
+    await page.getByRole('button', { name: 'Add Notes' }).click()
+    await expect(line(page)).toHaveText('What the page says Example')
+    expect(asked).toEqual([PAGE])
+    await context.close()
+  })
+
+  test('links in notes deleted on signing in are never sent', async ({ browser }) => {
+    const { page, context } = await accountless(browser)
+    const asked = await pages(context)
+    await page.keyboard.type(PAGE)
+    await page.keyboard.press('Enter')
+    await expect(line(page)).toHaveText('example.com/post')
+
+    await notice(page).getByRole('button').click()
+    await page.getByRole('button', { name: 'Sign In…' }).click()
+    await signInFromSettings(page, testEmail('preview-delete'))
+    // The page reloads without them.
+    const reloaded = page.waitForEvent('load')
+    await page.getByRole('button', { name: 'Delete Notes' }).click()
+    await reloaded
+    await ready(page)
+    await expect(line(page)).toHaveCount(0)
+    await synced(page)
+    expect(asked).toEqual([])
     await context.close()
   })
 })

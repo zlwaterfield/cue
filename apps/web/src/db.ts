@@ -64,15 +64,35 @@ class WebDatabase implements SqlDatabase {
   }
 }
 
-/** Opens Cue's database. The caller must be the only one with it open (see `worker.ts`). */
-export async function openDatabase(): Promise<SqlDatabase> {
+/** Files the pool can hold: two databases, each with its WAL, and room for SQLite's own. */
+const FILES = 8
+
+export interface Databases {
+  notes: SqlDatabase
+  /** The link preview cache, in a file of its own. */
+  links: SqlDatabase
+}
+
+/** Opens Cue's databases. The caller must be the only one with them open (see `worker.ts`). */
+export async function openDatabases(): Promise<Databases> {
   const sqlite3 = await sqlite3InitModule()
-  const pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'cue' })
+  const pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'cue', initialCapacity: FILES })
   const db = new WebDatabase(new pool.OpfsSAHPoolDb('/cue.sqlite'))
   // WAL shares memory between connections, which OPFS can't do. With one connection holding
   // the file it isn't needed, and without this line `journal_mode = WAL` is quietly ignored.
   db.exec('PRAGMA locking_mode = EXCLUSIVE')
   db.exec(PRAGMAS)
   migrate(db)
-  return db
+  let links: WebDatabase
+  try {
+    // A browser from before the cache made a smaller pool.
+    await pool.reserveMinimumCapacity(FILES)
+    links = new WebDatabase(new pool.OpfsSAHPoolDb('/links.sqlite'))
+    links.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;')
+  } catch (error) {
+    // Never keeps the notes from opening: previews last as long as the page.
+    console.error('Couldn’t open the link preview cache', error)
+    links = new WebDatabase(new sqlite3.oo1.DB(':memory:'))
+  }
+  return { notes: db, links }
 }

@@ -1,9 +1,10 @@
-# The checks that don't need a Mac: every app's typecheck, the Mac app's unit tests, and the
-# web app's tests in Chromium.
+# The checks that don't need a Mac: every app's typecheck, the linter, the Mac app's unit and
+# end-to-end tests, the web app's tests in Chromium, and that the iPhone app's JavaScript
+# bundles.
 #
-# The rest stay local, because they need hardware or a server this runner hasn't got. The
-# end-to-end tests (`pnpm test:e2e`) drive the packaged Mac app, the sync and MCP tests
-# (`pnpm test:sync`, the web's too) need a local Supabase, and `pnpm bench` measures a real machine.
+# The rest stay local, because they need hardware or a server this runner hasn't got. The sync
+# and MCP tests (`pnpm test:sync`, the web's too) need a local Supabase, the iPhone's Maestro
+# flows need a simulator, and `pnpm bench` measures a real machine.
 name: CI
 
 on:
@@ -40,6 +41,27 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
 
+  # The real Electron app, on a virtual display. `launch` in tests/e2e/app.ts makes it act as on a Mac.
+  mac-app-e2e:
+    name: Mac app, end to end
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # pnpm doesn't run Electron's own install script, which downloads the app.
+      - run: node node_modules/electron/install.js
+      - run: xvfb-run -a pnpm test:e2e --trace off
+
   web-app:
     name: Web app
     runs-on: ubuntu-latest
@@ -75,3 +97,21 @@ jobs:
           cache-dependency-path: apps/mobile/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      # Metro finds the shared folders its own way, which the typecheck knows nothing about.
+      - run: pnpm exec expo export --platform ios --no-bytecode --output-dir "$RUNNER_TEMP/bundle"
+
+  # It reads types to find promises nobody waits for, so it needs every app's packages.
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/*/pnpm-lock.yaml
+      - run: |
+          for app in desktop web mobile; do pnpm -C "apps/$app" install --frozen-lockfile; done
+      - run: pnpm lint

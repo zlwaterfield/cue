@@ -64,7 +64,7 @@ export function formatLine(text: string, type: ItemType): FormattedLine | null {
   const runs = inline(text, from, text.length)
   const styled = runs.some((r) => r.bold || r.italic || r.strike || r.code || (r.href && !r.bare))
   if (kind === 'text' && !styled) return null
-  return { kind, runs: runs.map(({ bare: _, ...run }) => run) }
+  return { kind, runs: runs.map(({ bare: _bare, ...run }) => run) }
 }
 
 /** A line's words without its marks, for where it's used as a name. */

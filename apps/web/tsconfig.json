@@ -15,6 +15,7 @@
     "types": ["node", "vite/client"],
     "paths": {
       "@shared/*": ["../../core/*"],
+      "@shared-react/*": ["../../core-react/*"],
       "@renderer/*": ["../desktop/src/renderer/src/*"],
       // The core and the renderer are outside this folder. Point the packages they import at
       // the ones installed here, so this checks without the Mac app being installed.

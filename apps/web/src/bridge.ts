@@ -1,4 +1,5 @@
 import { todayISO } from '@shared/dates'
+import type { LinkPreview } from '@shared/links'
 import type { CueBridge, Item, Settings, SyncResult, SyncState } from '@shared/types'
 import { ask } from './ask'
 import { chooseText, download } from './files'
@@ -9,7 +10,7 @@ import { forgetUnsaved, keepUnsaved, readUnsaved } from './unsaved'
 
 /**
  * `window.cue` in a browser. Storage and sync go to the worker; the rest is what a page can
- * do for itself. Link previews aren't here.
+ * do for itself.
  */
 export interface WebBridge extends CueBridge {
   /** Send what's waiting to the server now: the page is being left. */
@@ -37,6 +38,7 @@ export function createBridge(onState: (state: StorageState) => void): WebBridge 
   let isOpen = false
   const syncListeners = new Set<(state: SyncState) => void>()
   const itemListeners = new Set<(items: Item[]) => void>()
+  const linkListeners = new Set<(page: { url: string; preview: LinkPreview | null }) => void>()
   /** Lines that arrived before the editor was listening. */
   const early: Item[] = []
   /** Saves the worker hasn't answered yet. */
@@ -92,6 +94,7 @@ export function createBridge(onState: (state: StorageState) => void): WebBridge 
     else if (data.type === 'failed') fail(data.message, data.outdated)
     else if (data.type === 'open') start().catch((error) => fail(String(error)))
     else if (data.type === 'sync') for (const listener of syncListeners) listener(data.state)
+    else if (data.type === 'link') for (const listener of linkListeners) listener({ url: data.url, preview: data.preview })
     else if (data.type === 'items') {
       if (!itemListeners.size) early.push(...data.items)
       for (const listener of itemListeners) listener(data.items)
@@ -219,8 +222,8 @@ export function createBridge(onState: (state: StorageState) => void): WebBridge 
     openExternal: async (url) => {
       if (/^(https?|mailto):/i.test(url)) window.open(url, '_blank', 'noopener')
     },
-    linkPreview: async () => null,
-    onLinkPreview: never,
+    linkPreview: call('linkPreview'),
+    onLinkPreview: listen(linkListeners),
     links: call('links'),
     markInteractive: () => {
       started = true
@@ -255,6 +258,7 @@ export function createBridge(onState: (state: StorageState) => void): WebBridge 
       },
       cancelSignIn: () => {
         appleAttempt += 1
+        void call('cancelSignIn')()
         window.stop()
       },
       syncNow: call('syncNow'),

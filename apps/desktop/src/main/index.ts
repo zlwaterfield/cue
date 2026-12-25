@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { todayISO } from '@shared/dates'
 import { collectLinks, filterLinks, type LinkResults } from '@shared/linkList'
-import type { ExportResult, ImportResult, Item, Settings, ThemePreference } from '@shared/types'
+import type { Item, ThemePreference } from '@shared/types'
+import { INTERACTIVE, SAVE_SYNC, type Broadcasts, type CallHandlers } from '../ipc'
 import { openDatabase } from './db'
 import { LinkPreviews } from './links'
 import { buildMenu } from './menu'
@@ -45,7 +46,7 @@ if (!app.requestSingleInstanceLock()) {
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.focus()
   })
-  app.whenReady().then(start)
+  void app.whenReady().then(start)
 }
 
 function start(): void {
@@ -266,23 +267,139 @@ function showContextMenu(win: BrowserWindow, params: Electron.ContextMenuParams)
     if (template.length) template.push({ type: 'separator' })
     template.push(
       { label: 'Open Link', click: () => void shell.openExternal(params.linkURL) },
-      { label: 'Copy Link', click: () => clipboard.writeText(params.linkURL) }
+      { label: 'Copy Link', click: () => void clipboard.writeText(params.linkURL) }
     )
   }
   if (params.selectionText.trim()) {
-    template.push({ type: 'separator' }, { label: `Look Up “${params.selectionText.trim().slice(0, 24)}”`, click: () => win.webContents.showDefinitionForSelection() })
+    template.push({ type: 'separator' }, { label: `Look Up “${params.selectionText.trim().slice(0, 24)}”`, click: () => void win.webContents.showDefinitionForSelection() })
   }
   if (template.length) Menu.buildFromTemplate(template).popup({ window: win })
 }
 
-function broadcast(channel: string, payload: unknown): void {
+function broadcast<C extends keyof Broadcasts>(channel: C, payload: Broadcasts[C]): void {
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channel, payload)
 }
 
 function registerIpc(): void {
-  ipcMain.handle('items:load', (_e, dates: string[]) => repo.loadDates(dates))
-  ipcMain.handle('items:save', (_e, items: Item[]) => sync.save(items).map(({ id, version }) => ({ id, version })))
-  ipcMain.on('items:saveSync', (event, items: Item[]) => {
+  const handlers: CallHandlers = {
+    'items:load': (dates) => repo.loadDates(dates),
+    'items:save': (items) => sync.save(items).map(({ id, version }) => ({ id, version })),
+    'items:search': (query, limit) => repo.search(query, limit),
+    'items:dates': (from, to) => repo.datesWithItems(from, to),
+    'items:openTodoDates': (from, to) => repo.datesWithOpenTodos(from, to),
+
+    'settings:get': () => repo.getSettings(),
+    'settings:set': (patch) => {
+      const next = repo.setSettings(patch)
+      applyTheme(next.theme)
+      return next
+    },
+
+    'export:markdown': async () => {
+      const win = BrowserWindow.getFocusedWindow() ?? mainWindow
+      const result = await dialog.showOpenDialog(win!, {
+        title: 'Export as Markdown',
+        buttonLabel: 'Export',
+        message: 'Choose a folder. Cue will create a dated export folder inside it.',
+        properties: ['openDirectory', 'createDirectory']
+      })
+      if (result.canceled || !result.filePaths[0]) return { ok: false }
+      try {
+        const dir = join(result.filePaths[0], `Cue Export ${todayISO()}`)
+        mkdirSync(dir, { recursive: true })
+        const count = exportMarkdown(repo, dir)
+        shell.showItemInFolder(dir)
+        return { ok: true, path: dir, count }
+      } catch (error) {
+        return { ok: false, error: String(error) }
+      }
+    },
+
+    'export:json': async () => {
+      const win = BrowserWindow.getFocusedWindow() ?? mainWindow
+      const result = await dialog.showSaveDialog(win!, {
+        title: 'Export JSON Backup',
+        defaultPath: join(app.getPath('documents'), `Cue Backup ${todayISO()}.json`),
+        filters: [{ name: 'JSON', extensions: ['json'] }]
+      })
+      if (result.canceled || !result.filePath) return { ok: false }
+      try {
+        writeFileSync(result.filePath, backupJSON(repo), 'utf8')
+        return { ok: true, path: result.filePath }
+      } catch (error) {
+        return { ok: false, error: String(error) }
+      }
+    },
+
+    'import:json': async () => {
+      const win = BrowserWindow.getFocusedWindow() ?? mainWindow
+      const result = await dialog.showOpenDialog(win!, {
+        title: 'Import JSON Backup',
+        buttonLabel: 'Import',
+        filters: [{ name: 'Cue Backup', extensions: ['json'] }],
+        properties: ['openFile']
+      })
+      if (result.canceled || !result.filePaths[0]) return { ok: false }
+      try {
+        const { applied, skipped } = importJSON(repo, readText(result.filePaths[0]))
+        if (applied.length) {
+          broadcast('items:changed', applied)
+          sync.localChange()
+        }
+        return { ok: true, applied: applied.length, skipped }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    },
+
+    'sync:state': () => sync.state(),
+    'sync:sendCode': (email) => sync.sendCode(String(email)),
+    'sync:verifyCode': (email, code) => sync.verifyCode(String(email), String(code)),
+    'sync:signInWithApple': async () => {
+      const result = await sync.signInWithApple()
+      // Back from the browser: bring Cue forward, signed in or saying why not.
+      if (result.ok || result.error) {
+        mainWindow?.show()
+        app.focus({ steal: true })
+      }
+      return result
+    },
+    'sync:cancelSignIn': () => sync.cancelSignIn(),
+    'sync:now': () => sync.syncNow(),
+    'sync:signOut': () => sync.signOut(),
+    'sync:deleteAccount': async () => {
+      const win = BrowserWindow.getFocusedWindow() ?? mainWindow
+      const { response } = await dialog.showMessageBox(win!, {
+        type: 'warning',
+        message: 'Delete your sync account?',
+        detail: 'Your notes are removed from the sync server and your other devices stop syncing. Notes on this Mac stay here.',
+        buttons: ['Delete Account', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1
+      })
+      return response === 0 ? sync.deleteAccount() : null
+    },
+
+    'updates:state': () => updates.state(),
+    'updates:check': () => updates.check(),
+    'updates:install': () => updates.install(),
+
+    'app:revealData': () => {
+      shell.showItemInFolder(join(app.getPath('userData'), 'cue.sqlite'))
+    },
+    'clipboard:write': (text) => clipboard.writeText(String(text)),
+    'clipboard:read': () => clipboard.readText(),
+    'links:preview': (url) => links.get(String(url)),
+    'links:list': (query, limit) => listLinks(String(query ?? ''), limit),
+    'shell:openExternal': (url) => {
+      if (/^(https?|mailto):/i.test(url)) return shell.openExternal(url)
+    }
+  }
+  for (const [channel, handler] of Object.entries(handlers) as Array<[string, (...args: unknown[]) => unknown]>) {
+    ipcMain.handle(channel, (_event, ...args) => handler(...args))
+  }
+
+  ipcMain.on(SAVE_SYNC, (event, items: Item[]) => {
     try {
       sync.save(items)
       event.returnValue = true
@@ -291,117 +408,7 @@ function registerIpc(): void {
       event.returnValue = false
     }
   })
-  ipcMain.handle('items:search', (_e, query: string, limit?: number) => repo.search(query, limit))
-  ipcMain.handle('items:dates', (_e, from: string, to: string) => repo.datesWithItems(from, to))
-  ipcMain.handle('items:openTodoDates', (_e, from: string, to: string) => repo.datesWithOpenTodos(from, to))
-
-  ipcMain.handle('settings:get', () => repo.getSettings())
-  ipcMain.handle('settings:set', (_e, patch: Partial<Settings>) => {
-    const next = repo.setSettings(patch)
-    applyTheme(next.theme)
-    return next
-  })
-
-  ipcMain.handle('export:markdown', async (): Promise<ExportResult> => {
-    const win = BrowserWindow.getFocusedWindow() ?? mainWindow
-    const result = await dialog.showOpenDialog(win!, {
-      title: 'Export as Markdown',
-      buttonLabel: 'Export',
-      message: 'Choose a folder. Cue will create a dated export folder inside it.',
-      properties: ['openDirectory', 'createDirectory']
-    })
-    if (result.canceled || !result.filePaths[0]) return { ok: false }
-    try {
-      const dir = join(result.filePaths[0], `Cue Export ${todayISO()}`)
-      mkdirSync(dir, { recursive: true })
-      const count = exportMarkdown(repo, dir)
-      shell.showItemInFolder(dir)
-      return { ok: true, path: dir, count }
-    } catch (error) {
-      return { ok: false, error: String(error) }
-    }
-  })
-
-  ipcMain.handle('export:json', async (): Promise<ExportResult> => {
-    const win = BrowserWindow.getFocusedWindow() ?? mainWindow
-    const result = await dialog.showSaveDialog(win!, {
-      title: 'Export JSON Backup',
-      defaultPath: join(app.getPath('documents'), `Cue Backup ${todayISO()}.json`),
-      filters: [{ name: 'JSON', extensions: ['json'] }]
-    })
-    if (result.canceled || !result.filePath) return { ok: false }
-    try {
-      writeFileSync(result.filePath, backupJSON(repo), 'utf8')
-      return { ok: true, path: result.filePath }
-    } catch (error) {
-      return { ok: false, error: String(error) }
-    }
-  })
-
-  ipcMain.handle('import:json', async (): Promise<ImportResult> => {
-    const win = BrowserWindow.getFocusedWindow() ?? mainWindow
-    const result = await dialog.showOpenDialog(win!, {
-      title: 'Import JSON Backup',
-      buttonLabel: 'Import',
-      filters: [{ name: 'Cue Backup', extensions: ['json'] }],
-      properties: ['openFile']
-    })
-    if (result.canceled || !result.filePaths[0]) return { ok: false }
-    try {
-      const { applied, skipped } = importJSON(repo, readText(result.filePaths[0]))
-      if (applied.length) {
-        broadcast('items:changed', applied)
-        sync.localChange()
-      }
-      return { ok: true, applied: applied.length, skipped }
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) }
-    }
-  })
-
-  ipcMain.handle('sync:state', () => sync.state())
-  ipcMain.handle('sync:sendCode', (_e, email: string) => sync.sendCode(String(email)))
-  ipcMain.handle('sync:verifyCode', (_e, email: string, code: string) => sync.verifyCode(String(email), String(code)))
-  ipcMain.handle('sync:signInWithApple', async () => {
-    const result = await sync.signInWithApple()
-    // Back from the browser: bring Cue forward, signed in or saying why not.
-    if (result.ok || result.error) {
-      mainWindow?.show()
-      app.focus({ steal: true })
-    }
-    return result
-  })
-  ipcMain.handle('sync:cancelSignIn', () => sync.cancelSignIn())
-  ipcMain.handle('sync:now', () => sync.syncNow())
-  ipcMain.handle('sync:signOut', () => sync.signOut())
-  ipcMain.handle('sync:deleteAccount', async () => {
-    const win = BrowserWindow.getFocusedWindow() ?? mainWindow
-    const { response } = await dialog.showMessageBox(win!, {
-      type: 'warning',
-      message: 'Delete your sync account?',
-      detail: 'Your notes are removed from the sync server and your other devices stop syncing. Notes on this Mac stay here.',
-      buttons: ['Delete Account', 'Cancel'],
-      defaultId: 1,
-      cancelId: 1
-    })
-    return response === 0 ? sync.deleteAccount() : null
-  })
-
-  ipcMain.handle('updates:state', () => updates.state())
-  ipcMain.handle('updates:check', () => updates.check())
-  ipcMain.handle('updates:install', () => updates.install())
-
-  ipcMain.handle('app:revealData', () => {
-    shell.showItemInFolder(join(app.getPath('userData'), 'cue.sqlite'))
-  })
-  ipcMain.handle('clipboard:write', (_e, text: string) => clipboard.writeText(String(text)))
-  ipcMain.handle('clipboard:read', () => clipboard.readText())
-  ipcMain.handle('links:preview', (_e, url: string) => links.get(String(url)))
-  ipcMain.handle('links:list', (_e, query: string, limit?: number) => listLinks(String(query ?? ''), limit))
-  ipcMain.handle('shell:openExternal', (_e, url: string) => {
-    if (/^(https?|mailto):/i.test(url)) return shell.openExternal(url)
-  })
-  ipcMain.on('app:interactive', () => {
+  ipcMain.on(INTERACTIVE, () => {
     // Sync and update checks start once the first screen is up, so they never compete
     // with launch.
     void sync.start()

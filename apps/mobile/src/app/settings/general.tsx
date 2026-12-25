@@ -1,6 +1,6 @@
+import { useStore } from '@shared-react/hooks'
 import type { Settings } from '@shared/types'
 import { updateSettings } from '../../core/app'
-import { useStore } from '../../core/store'
 import { ui } from '../../core/ui'
 import { Section, Segmented, SettingsScreen } from '../../ui/SettingsList'
 

@@ -17,11 +17,11 @@ import Animated, {
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import * as Haptics from 'expo-haptics'
+import { useStore } from '@shared-react/hooks'
 import { addDays, daySubtitle, relativeDayName } from '@shared/dates'
 import { isNotePage, SCRATCH } from '@shared/notes'
 import type { ISODate } from '@shared/types'
 import { itemStore } from '../core/app'
-import { useStore } from '../core/store'
 import { ui } from '../core/ui'
 import { metrics, useColors } from '../ui/theme'
 import { editor } from './controller'
@@ -179,7 +179,7 @@ export const DayPage = memo(function DayPage({ date }: { date: ISODate }) {
         if (id) editor.scroller?.reveal(date, id)
       }, RESETTLE_AFTER)
     },
-    [date]
+    [date, scrollState]
   )
   useEffect(() => () => void (resettle.current && clearTimeout(resettle.current)), [])
 

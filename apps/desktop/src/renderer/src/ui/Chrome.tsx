@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useStore } from '@shared-react/hooks'
 import { MONTHS, parts } from '@shared/dates'
 import { indicator, INDICATOR_DELAY, statusLine } from '@shared/sync/status'
 import { isDesktop } from '../data/backend'
@@ -6,7 +7,7 @@ import { controller } from '../editor/controller'
 import { keysOf, withKeys } from '../editor/keys'
 import { itemStore } from '../store/items'
 import { syncState } from '../store/sync'
-import { dismissToast, ui, useStore } from '../store/ui'
+import { dismissToast, ui } from '../store/ui'
 import { Chevron } from './Calendar'
 
 /** Quiet top bar: day navigation on the left, view switch and search on the right. */

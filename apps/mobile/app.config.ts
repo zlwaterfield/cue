@@ -56,7 +56,12 @@ const config: ExpoConfig = {
       }
     ]
   ],
-  experiments: { typedRoutes: false },
+  experiments: {
+    typedRoutes: false,
+    // metro.config.js resolves the shared folders. The paths in tsconfig.json are for
+    // TypeScript alone: one points `react` at its types, which can't be bundled.
+    tsconfigPaths: false
+  },
   extra: {
     supabaseUrl: process.env.CUE_SUPABASE_URL ?? '',
     supabaseKey: process.env.CUE_SUPABASE_KEY ?? '',

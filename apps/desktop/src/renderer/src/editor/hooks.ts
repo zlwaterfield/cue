@@ -1,35 +1,12 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { codeLines } from '@shared/formatting'
+import { useCallback, useSyncExternalStore } from 'react'
+import { itemHooks } from '@shared-react/hooks'
 import type { Row } from '@shared/outline'
-import type { ISODate, Item } from '@shared/types'
+import type { ISODate } from '@shared/types'
 import { itemStore } from '../store/items'
 import { ui, type Selection } from '../store/ui'
 import { controller } from './controller'
 
-export function useItem(id: string): Item | undefined {
-  const subscribe = useCallback((listener: () => void) => itemStore.subscribeItem(id, listener), [id])
-  return useSyncExternalStore(subscribe, () => itemStore.get(id))
-}
-
-export function useOutline(date: ISODate): Row[] {
-  const subscribe = useCallback((listener: () => void) => itemStore.subscribeDate(date, listener), [date])
-  return useSyncExternalStore(subscribe, () => itemStore.outline(date))
-}
-
-/** The page's lines between ``` fences (`codeLines`), following edits to any of its lines. */
-export function useCodeLines(rows: Row[]): Set<string> {
-  const subscribe = useCallback(
-    (listener: () => void) => {
-      const offs = rows.map((row) => itemStore.subscribeItem(row.id, listener))
-      return () => offs.forEach((off) => off())
-    },
-    [rows]
-  )
-  const ids = useMemo(() => rows.map((row) => row.id), [rows])
-  // One string, so it compares equal while nothing changed.
-  const found = useSyncExternalStore(subscribe, () => codeLines(ids, (id) => itemStore.get(id)?.text ?? '').join())
-  return useMemo(() => new Set(found ? found.split(',') : []), [found])
-}
+export const { useItem, useOutline, useCodeLines } = itemHooks(itemStore)
 
 export function useIsSelected(id: string): boolean {
   return useSyncExternalStore(ui.subscribe, () => controller.isSelected(id, ui.get().selection))

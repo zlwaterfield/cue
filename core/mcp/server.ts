@@ -221,6 +221,7 @@ export async function handleMessage(message: JsonRpcRequest, notes: Notes): Prom
     case 'ping':
       return reply({})
     case 'tools/list':
+      // oxlint-disable-next-line typescript/unbound-method -- only left out, never called
       return reply({ tools: TOOLS.map(({ run: _run, ...tool }) => tool) })
     case 'tools/call': {
       const tool = TOOLS.find((t) => t.name === params.name)

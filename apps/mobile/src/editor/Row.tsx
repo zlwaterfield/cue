@@ -1,17 +1,17 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import { Linking, StyleSheet, TextInput, View, type Text, type TextInputInstance } from 'react-native'
-import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
+import { GestureDetector, GestureStateManager, State, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
 import Animated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
+import { useStore } from '@shared-react/hooks'
 import { diffDays } from '@shared/dates'
 import { formatLine, lineKind, sourceOffset, type FormattedLine } from '@shared/formatting'
 import { soleLink } from '@shared/links'
 import { isNotePage, SCRATCH, soleNote } from '@shared/notes'
 import type { ISODate } from '@shared/types'
 import { characterAt, focusAt } from '../../modules/cue-native'
-import { useStore } from '../core/store'
 import { itemStore } from '../core/app'
 import { showToast, ui } from '../core/ui'
 import { usePaneWidth } from '../ui/pane'
@@ -25,6 +25,14 @@ import { Marker } from './Marker'
 import { swipe, SWIPE_ACT, SWIPE_HOME, swipeDeleteDistance, type SwipeKind } from './Swipe'
 
 const LIFT_DELAY = 340
+/**
+ * On the line being edited, a finger that rests this long before it moves is reaching for
+ * the caret or the loupe, so it doesn't swipe. The loupe takes about half a second; a
+ * swipe starts moving at once, however slowly it goes on.
+ */
+const CARET_HOLD = 250
+/** How far a finger can drift from where it landed and still be resting. */
+const REST_SLOP = 4
 /** Where a line not in its day's layout waits, out of sight. */
 const HIDDEN = -10_000
 
@@ -111,6 +119,9 @@ const dropped = (date: ISODate, id: string, index: number, depth: number): void 
  *  - tap the text: edit there            - tap a bullet: make it a to-do
  *  - tap a box: complete / reopen        - long press: lift, then drag (sideways nests)
  *  - swipe right: to-do, then done       - swipe left: tomorrow; further: delete
+ *
+ * The line being edited swipes too, as long as nothing in it is selected and the finger
+ * moves at once: a finger that rests first, or a selection's handles, belong to the text.
  *
  * A line that is only a link shows its page instead (`LinkLine`) while it isn't being
  * edited, and one that links to a note shows the note (`NoteLine`). Tapping the page (or
@@ -280,10 +291,30 @@ export const Row = memo(function Row({
   /* -------------------------------------------------------------- Swipe */
 
   const deleteAt = swipeDeleteDistance(width)
+  // The line being edited swipes too, but leaves the text view what is its own: a
+  // selection's handles, and a finger that rests before it moves (the caret, the loupe).
+  const [selecting, setSelecting] = useState(false)
+  const press = useSharedValue({ at: 0, x: 0, y: 0, moved: false })
   const swipeGesture = usePanGesture({
-    enabled: !ghost && !focused,
+    enabled: !ghost && !(focused && selecting),
     activeOffsetX: [-14, 14],
     failOffsetY: [-12, 12],
+    onTouchesDown: (e) => {
+      'worklet'
+      const t = e.allTouches[0]
+      if (e.allTouches.length === 1 && t) press.value = { at: Date.now(), x: t.absoluteX, y: t.absoluteY, moved: false }
+    },
+    onTouchesMove: (e) => {
+      'worklet'
+      // BEGAN: the finger is down but hasn't swiped yet. The touch arrives before the
+      // swipe checks its offsets, so failing here comes first. Once the finger has left
+      // where it landed, it's moving, and the swipe is its own however slow.
+      const p = press.value
+      const t = e.allTouches[0]
+      if (!focused || p.moved || e.state !== State.BEGAN || !t) return
+      if (Date.now() - p.at > CARET_HOLD) GestureStateManager.fail(e.handlerTag)
+      else if ((t.absoluteX - p.x) ** 2 + (t.absoluteY - p.y) ** 2 > REST_SLOP ** 2) press.value = { ...p, moved: true }
+    },
     onActivate: () => {
       'worklet'
       swipe.id.value = id
@@ -404,8 +435,8 @@ export const Row = memo(function Row({
           {/* A line that isn't being edited takes touches as a whole ("box-only"), so they come
               to this row's gestures: tap, lift, swipe. The tap is passed on with the caret
               where it landed. The line being edited takes its own touches, so the caret,
-              selection and loupe work as usual. (Its input stays interactive either way,
-              which it must be to take focus.) */}
+              selection and loupe work as usual; only a swipe, once it starts, takes them
+              back. (Its input stays interactive either way, which it must be to take focus.) */}
           <View style={styles.body} collapsable={false} pointerEvents={focused ? 'auto' : 'box-only'}>
             <TextInput
               ref={setRef}
@@ -414,7 +445,11 @@ export const Row = memo(function Row({
                 typed.current = value
                 editor.onChangeText(id, date, value)
               }}
-              onSelectionChange={(e) => editor.onSelection(id, e.nativeEvent.selection)}
+              onSelectionChange={(e) => {
+                const { selection } = e.nativeEvent
+                setSelecting(selection.start !== selection.end)
+                editor.onSelection(id, selection)
+              }}
               onSubmitEditing={() => editor.onSubmit(id)}
               onKeyPress={(e) => {
                 if (e.nativeEvent.key === 'Backspace') editor.onBackspace(id, date)

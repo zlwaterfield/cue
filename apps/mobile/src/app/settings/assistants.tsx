@@ -1,8 +1,8 @@
 import { Linking, Share } from 'react-native'
 import { router } from 'expo-router'
+import { useStore } from '@shared-react/hooks'
 import { ASSISTANTS_URL, assistantUrls } from '@shared/assistants'
 import { sync } from '../../core/app'
-import { useStore } from '../../core/store'
 import { Row, Section, SettingsScreen } from '../../ui/SettingsList'
 
 /**

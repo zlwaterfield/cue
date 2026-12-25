@@ -57,7 +57,7 @@ test('dragging across a formatted line selects its text', async () => {
 
 test('a starred note renders pasted Markdown, and its title drops the marks', async () => {
   const { page } = cue
-  await page.keyboard.press('ControlOrMeta+Shift+N')
+  await page.keyboard.press('Meta+Shift+N')
   await page.waitForSelector('.day.is-starred')
   await paste(page, '# Main Document Title\n## Section\nSome **bold**, ~~old~~ and [a link](https://example.com/x).\n---\n> quoted\n```sh\n# a comment\n```\nend')
   await expect(page.locator('.note-strip .is-active')).toHaveText('Main Document Title')
@@ -68,13 +68,13 @@ test('a starred note renders pasted Markdown, and its title drops the marks', as
 
 test('bold and italic from the keyboard, and undo', async () => {
   const { page } = cue
-  await page.keyboard.press('ControlOrMeta+b')
+  await page.keyboard.press('Meta+b')
   await page.keyboard.type('abc')
   expect(await focusedText(page)).toBe('**abc**')
   await page.keyboard.press('Shift+ArrowLeft')
-  await page.keyboard.press('ControlOrMeta+i')
+  await page.keyboard.press('Meta+i')
   expect(await focusedText(page)).toBe('**ab*c***')
-  await page.keyboard.press('ControlOrMeta+z')
+  await page.keyboard.press('Meta+z')
   expect(await focusedText(page)).toBe('**abc**')
 })
 

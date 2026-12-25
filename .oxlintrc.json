@@ -1,0 +1,31 @@
+{
+  // One linter for the whole repository, installed with the Mac app: `pnpm lint` from here.
+  // It's for mistakes the typecheck can't see, not for style.
+  "$schema": "./apps/desktop/node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "unicorn", "oxc"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    // A promise nobody waits for hides its failure. Say so with `void` where that's meant.
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/unbound-method": "error",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "eslint/no-unused-expressions": ["error", { "allowTernary": true, "allowShortCircuit": true }],
+
+    // These are for React Compiler, which no app here uses.
+    "react/immutability": "off",
+    "react/preserve-manual-memoization": "off",
+    "react/purity": "off",
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+
+    // Style, or things written this way on purpose ('end' | string says what the string can be).
+    "typescript/no-base-to-string": "off",
+    "typescript/no-meaningless-void-operator": "off",
+    "typescript/no-misused-spread": "off",
+    "typescript/no-redundant-type-constituents": "off",
+    "typescript/restrict-template-expressions": "off"
+  },
+  "ignorePatterns": ["**/node_modules", "**/out", "**/dist", "**/release", "apps/mobile/ios", "brand"]
+}

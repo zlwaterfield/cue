@@ -2,10 +2,10 @@ import { flushSync } from 'react-dom'
 import { COMMANDS_BY_ID } from '@shared/commands'
 import { toggleMark, type Mark } from '@shared/formatting'
 import { uuidv7 } from '@shared/ids'
-import { addDays, friendlyDate, namedMoveDays, nextWeekday, startOfWeek, todayISO, weekViewDates } from '@shared/dates'
-import { collectLooseEnds, looseEndsRange, movedToTodayLabel } from '@shared/looseEnds'
+import { addDays, namedMoveDays, nextWeekday, startOfWeek, todayISO, weekViewDates } from '@shared/dates'
+import { collectLooseEnds, looseEndsRange } from '@shared/looseEnds'
 import { linesToMarkdown, parseMarkdownLines, type LineSpec } from '@shared/markdown'
-import type { ISODate, Item, ItemType, Settings } from '@shared/types'
+import type { ISODate, Item, Settings } from '@shared/types'
 import { backend } from '../data/backend'
 import { itemStore } from '../store/items'
 import { syncState } from '../store/sync'
@@ -16,8 +16,9 @@ import { refreshCaret } from './caret'
 import { flash } from './highlights'
 import { commandFor, isMac } from './keys'
 import * as ops from '@shared/editor/ops'
+import { EditorSession, type CommitOptions, type EditFocus } from '@shared/editor/session'
 import { Tx } from '@shared/editor/tx'
-import { revert, UndoManager, type SelectionSnapshot, type UndoEntry } from '@shared/editor/undo'
+import type { SelectionSnapshot } from '@shared/editor/undo'
 import { isNotePage, loadNotes, notePages, notes, SCRATCH } from '../notes/model'
 import { runNotesCommand, stepNote } from '../notes/actions'
 
@@ -35,35 +36,37 @@ const ghostDate = (id: string): ISODate => id.slice(GHOST.length)
 /** Midnight waits this long after the last keystroke, so the line being typed stays put. */
 const ROLLOVER_QUIET_MS = 60_000
 
-type FocusResult = ops.CaretFocus | SelectionSnapshot | null | void
-
 interface CaretMemo {
   id: string
   start: number
   end: number
 }
 
-const AUTOFORMAT: Record<ItemType, Array<[RegExp, ItemType, boolean]>> = {
-  text: [
-    [/^(?:- ?)?\[ ?\] /, 'todo', false],
-    [/^(?:- ?)?\[[xX]\] /, 'todo', true],
-    [/^[-*•] /, 'bullet', false]
-  ],
-  bullet: [
-    [/^\[ ?\] /, 'todo', false],
-    [/^\[[xX]\] /, 'todo', true]
-  ],
-  todo: []
-}
-
 class EditorController {
-  readonly undo = new UndoManager()
+  /** Edits, undo and the toasts about them: the same as on the iPhone. */
+  private readonly session = new EditorSession(itemStore, {
+    today: () => ui.get().today,
+    snapshot: () => this.snapshot(),
+    render: (write) => flushSync(write),
+    land: (focus) => {
+      this.applyFocus(focus)
+      refreshCaret()
+      return this.snapshot()
+    },
+    restore: (snapshot) => {
+      this.restore(snapshot)
+      refreshCaret()
+    },
+    showToast,
+    dismissToast,
+    offersUndo: () => !!ui.get().toast?.undo
+  })
+  readonly undo = this.session.undo
   private els = new Map<string, HTMLElement>()
   private goalX: number | null = null
   private lastText: CaretMemo | null = null
   private lastFocusByDate = new Map<ISODate, CaretMemo>()
   private lastExecuted = { id: '', at: 0, source: '' }
-  private toastEntry: UndoEntry | undefined
   private navigationSeq = 0
   private lastInputAt = 0
   private selectionCache: { selection: Selection | null; ids: Set<string> } = { selection: null, ids: new Set() }
@@ -262,7 +265,7 @@ class EditorController {
     this.focusText(snapshot.id, snapshot.start, snapshot.end)
   }
 
-  private applyFocus(result: FocusResult): void {
+  private applyFocus(result: EditFocus): void {
     if (!result) return
     if ('kind' in result) this.restore(result)
     else this.focusText(result.id, result.start, result.end ?? result.start)
@@ -274,75 +277,18 @@ class EditorController {
    * Run an edit as one undoable step: stage it in a draft, commit to the store,
    * render synchronously, then place the caret.
    */
-  commit(
-    label: string,
-    fn: (tx: Tx) => FocusResult,
-    options: { coalesce?: string; before?: SelectionSnapshot; keepSelection?: boolean } = {}
-  ): boolean {
-    const before = options.before ?? this.snapshot()
-    const tx = new Tx(itemStore)
-    const result = fn(tx)
-    const changes = tx.netChanges()
-    if (!changes.length && !result) return false
-    flushSync(() => {
-      if (changes.length) itemStore.commit(changes.map((c) => c.after))
-    })
-    if (options.keepSelection) this.restore(before)
-    else this.applyFocus(result)
-    refreshCaret()
-    if (changes.length && ui.get().toast?.undo) dismissToast()
-    if (changes.length) {
-      this.undo.record({
-        label,
-        changes,
-        selectionBefore: before,
-        selectionAfter: this.snapshot(),
-        coalesceKey: options.coalesce,
-        at: Date.now()
-      })
-    }
-    return changes.length > 0
+  commit(label: string, fn: (tx: Tx) => EditFocus, options?: CommitOptions): boolean {
+    return this.session.commit(label, fn, options)
   }
 
   /** Announce the action just committed, with Undo for exactly that action. */
   toastUndo(message: string): void {
-    showToast(message, { undo: true })
-    this.toastEntry = this.undo.top()
+    this.session.announce(message)
   }
 
   /** The toast's Undo button: only undoes the action it announced. */
   undoToast(): void {
-    dismissToast()
-    if (this.toastEntry && this.undo.top() === this.toastEntry) this.undoAction()
-    this.toastEntry = undefined
-  }
-
-  undoAction(): void {
-    const entry = this.undo.popUndo()
-    if (!entry) return
-    dismissToast()
-    this.replay(entry, 'undo')
-  }
-
-  redoAction(): void {
-    const entry = this.undo.popRedo()
-    if (!entry) return
-    this.replay(entry, 'redo')
-  }
-
-  /** Reverse (or redo) only what the entry changed, leaving newer edits from other devices alone. */
-  private replay(entry: UndoEntry, direction: 'undo' | 'redo'): void {
-    const records = revert(entry.changes, direction, itemStore)
-    if (!records.length) {
-      showToast('Already changed on another device')
-      return
-    }
-    flushSync(() => {
-      itemStore.commit(records)
-    })
-    // Lands only on a line that's still there.
-    this.restore(direction === 'undo' ? entry.selectionBefore : entry.selectionAfter)
-    refreshCaret()
+    this.session.undoToast()
   }
 
   /* ===================================================== Block selection */
@@ -694,20 +640,8 @@ class EditorController {
   }
 
   private autoformat(id: string, el: HTMLElement): void {
-    const item = itemStore.get(id)
     const offsets = getOffsets(el)
-    if (!item || !offsets) return
-    for (const [pattern, type, done] of AUTOFORMAT[item.type]) {
-      const match = pattern.exec(item.text)
-      if (match && offsets.start === match[0].length) {
-        this.undo.seal()
-        this.commit(type === 'todo' ? 'Format as to-do' : 'Format as bullet', (tx) => {
-          tx.update(id, { type, done, text: item.text.slice(match[0].length) })
-          return { id, start: 0 }
-        })
-        return
-      }
-    }
+    if (offsets) this.session.autoformat(id, offsets.start)
   }
 
   onGhostInput(date: ISODate, el: HTMLElement): void {
@@ -938,8 +872,8 @@ class EditorController {
           document.execCommand(id === 'edit.undo' ? 'undo' : 'redo')
           return
         }
-        if (id === 'edit.undo') this.undoAction()
-        else this.redoAction()
+        if (id === 'edit.undo') this.session.undoAction()
+        else this.session.redoAction()
         return
       case 'format.bold':
       case 'format.italic':
@@ -1097,32 +1031,7 @@ class EditorController {
   }
 
   async moveTargets(date: ISODate): Promise<void> {
-    const ids = this.targets()
-    if (!ids.length) return
-    const source = itemStore.get(ids[0])!.date
-    const today = ui.get().today
-    if (source === date) {
-      showToast(`Already on ${friendlyDate(date, today)}`)
-      return
-    }
-    const before = this.snapshot()
-    await itemStore.ensureLoaded([date])
-    const live = ids.filter((id) => itemStore.get(id))
-    if (!live.length) return
-    const focus = this.focusAfterRemoval(live)
-    const moved = this.commit(
-      'Move',
-      (tx) => {
-        const roots = ops.moveToDate(tx, live, date)
-        return roots.length ? focus : null
-      },
-      { before }
-    )
-    if (moved) {
-      const label = friendlyDate(date, today).replace(/^(Today|Tomorrow|Yesterday)$/, (m) => m.toLowerCase())
-      showToast(`Moved to ${label}`, { undo: true })
-      this.toastEntry = this.undo.top()
-    }
+    await this.session.moveToDate(this.targets(), date, (ids) => this.focusAfterRemoval(ids))
   }
 
   /* ========================================================= Loose ends */
@@ -1161,13 +1070,7 @@ class EditorController {
 
   /** Move to-dos (with what's under them) to the end of today, leaving the caret where it is. */
   async pullToToday(ids: string[]): Promise<void> {
-    const today = ui.get().today
-    await itemStore.ensureLoaded([today])
-    const live = ids.filter((id) => itemStore.get(id))
-    const moved = this.commit('Move', (tx) => void ops.moveToDate(tx, live, today), { keepSelection: true })
-    if (!moved) return
-    showToast(movedToTodayLabel(live.length), { undo: true })
-    this.toastEntry = this.undo.top()
+    await this.session.pullToToday(ids, { keepSelection: true })
   }
 
   /** Complete or reopen a to-do from somewhere other than its own line, leaving the caret where it is. */
@@ -1184,7 +1087,7 @@ class EditorController {
     if (date) this.lastFocusByDate.set(date, memo)
   }
 
-  async navigate(view: View, options: { focus?: FocusResult } = {}): Promise<void> {
+  async navigate(view: View, options: { focus?: EditFocus } = {}): Promise<void> {
     const seq = ++this.navigationSeq
     this.rememberFocus()
     await itemStore.ensureLoaded(this.datesFor(view))
@@ -1323,22 +1226,7 @@ class EditorController {
       else this.focusDefault()
     }
     const record = items.find((item) => item.id === focus.id)
-    if (!record) return
-    if (record.deleted) {
-      // Undo (here or in the toast) brings it back everywhere: a newer write wins.
-      this.undo.record({
-        label: 'Delete',
-        changes: [{ before: { ...record, deleted: false }, after: record }],
-        selectionBefore: { kind: 'text', ...focus },
-        selectionAfter: this.snapshot(),
-        at: Date.now()
-      })
-      showToast('Deleted on another device', { undo: true })
-      this.toastEntry = this.undo.top()
-    } else {
-      const label = friendlyDate(record.date, ui.get().today).replace(/^(Today|Tomorrow|Yesterday)$/, (m) => m.toLowerCase())
-      showToast(`Moved to ${label} on another device`)
-    }
+    if (record) this.session.goneElsewhere(record, { kind: 'text', ...focus }, this.snapshot())
   }
 
   /**

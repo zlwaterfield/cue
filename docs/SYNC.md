@@ -281,6 +281,10 @@ functions are in [`supabase/migrations`](../supabase/migrations).
    It lets the iPhone's share sheet add a share to the account straight away, rather than
    when Cue is next opened on the phone. It checks tokens itself, like the MCP function.
    Without it, shares wait for the app as before.
+7. **The preview function** (optional): `npx supabase functions deploy preview --no-verify-jwt`.
+   It reads linked pages for Cue on the web, where a page can't. It has the auth server check
+   the token before it fetches anything, only goes to public addresses, and stores no links.
+   Without it, links on the web show their address.
 
 ## Development and testing
 
@@ -374,11 +378,12 @@ time.
 The iPhone app ([apps/mobile/](../apps/mobile)) runs this exact code: the repository, outbox and HLC
 (`core/repository.ts`, `core/hlc.ts`), the engine and the Supabase transport
 (`core/sync/`). Its database is expo-sqlite with the same schema and migrations
-(`core/sqlite.ts`). Only the lifecycle differs:
+(`core/sqlite.ts`). Signing in and out is `SyncService` too (`core/sync/service.ts`);
+`MobileSync` adds the Keychain, Apple's sheet and the iOS lifecycle:
 
 - **Sync is optional, as on the Mac.** It's off by default and the phone works on its own
   database; until someone turns sync on, the Supabase client isn't created
-  (`MobileSync.connect`) and nothing touches the network. Turning it on with an account
+  (`SyncService.connect`) and nothing touches the network. Turning it on with an account
   this database hasn't synced with queues every item for upload (`Repository.queueAll`),
   as on the Mac. Turn Off Sync stops the engine and forgets the account, and keeps every
   note and anything still unsent, which goes up the next time sync is on.
