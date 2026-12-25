@@ -1,0 +1,81 @@
+# Temporary: the iPhone app's Maestro flows on a simulator. Removed once this branch is checked.
+name: iPhone check
+on:
+  push:
+    branches: [claude/funny-ramanujan-04gqa0]
+permissions:
+  contents: read
+jobs:
+  simulator:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ['${{ github.sha }}']
+        flows: ['e2e/formatting e2e-check/paste-note-many e2e/notes e2e/writing', 'e2e/touch e2e/touch e2e/touch e2e/formatting']
+    runs-on: macos-26
+    timeout-minutes: 80
+    env:
+      CUE_SHARE_EXTENSION: 'off'
+      CUE_APPLE_SIGN_IN: 'off'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '240000'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/checkout@v7
+        with:
+          path: check
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/cache@v5
+        id: app
+        with:
+          path: out/Cue.app
+          key: app-${{ hashFiles('core/**', 'core-react/**', 'apps/mobile/src/**', 'apps/mobile/modules/**', 'apps/mobile/pnpm-lock.yaml', 'apps/mobile/app.config.ts') }}
+      - name: Build
+        if: steps.app.outputs.cache-hit != 'true'
+        working-directory: apps/mobile
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          pnpm install --frozen-lockfile
+          npx expo prebuild --platform ios
+          xcodebuild -workspace ios/Cue.xcworkspace -scheme Cue -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_IDENTITY=- > build.log 2>&1 || { grep -E "error|FAILED" build.log | head -40; tail -40 build.log; exit 1; }
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp -R ios/build/Build/Products/Release-iphonesimulator/Cue.app "$GITHUB_WORKSPACE/out/"
+      - name: Test
+        run: |
+          export JAVA_HOME="${JAVA_HOME_21_arm64:-$JAVA_HOME_17_arm64}"
+          curl -fsSL https://get.maestro.mobile.dev | bash > /dev/null
+          export PATH="$PATH:$HOME/.maestro/bin"
+          maestro --version
+          xcrun simctl list devices available | grep -E "iOS|iPhone 17"
+          ID=$(xcrun simctl list devices available | grep -E "iPhone 17 Pro \(" | tail -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b > /dev/null
+          xcrun simctl spawn "$ID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+          xcrun simctl install "$ID" out/Cue.app
+          xcrun simctl pbcopy "$ID" < check/apps/mobile/e2e-check/note.md
+          mkdir -p shots; cd shots
+          M=../check/apps/mobile
+          FLOWS="${{ matrix.flows }}"
+          [ "$FLOWS" = paste ] && FLOWS="e2e-check/paste-day-one e2e-check/paste-day-many e2e-check/paste-note-one e2e-check/paste-note-many"
+          for f in $FLOWS; do
+            echo "=== $f"
+            printf 'hello there' > ../clip
+            case $f in *-many) cp "$M/e2e-check/note.md" ../clip ;; esac
+            # The simulator's clipboard can time out when the machine is busy.
+            for try in 1 2 3 4 5; do
+              xcrun simctl pbcopy "$ID" < ../clip && [ "$(xcrun simctl pbpaste "$ID")" = "$(cat ../clip)" ] && echo "clipboard ready" && break
+              sleep 10
+            done
+            maestro --device "$ID" test "$M/$f.yaml" > flow.log 2>&1 && echo "RESULT PASS $f" || { echo "RESULT FAIL $f"; grep -vE "COMPLETED|^\s*$" flow.log | tail -15; xcrun simctl io "$ID" screenshot "fail-$(basename $f).png" 2>/dev/null; }
+          done
+          find "$HOME/.maestro/tests" -name "*.png" ! -name "screenshot-*" -exec cp {} . \;
+          ls
+          for p in *.png; do sips -Z 1100 -s format jpeg -s formatOptions 60 "$p" --out "${p%.png}.jpg" > /dev/null; done
+          for j in *.jpg; do echo "IMG $j $(base64 -i "$j" | tr -d '\n')"; done
