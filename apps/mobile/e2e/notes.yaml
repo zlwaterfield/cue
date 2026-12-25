@@ -4,6 +4,13 @@ appId: app.cue
 name: Notes
 ---
 - runFlow: subflows/launch.yaml
+# The keyboard is up on an empty today, over the tabs.
+- extendedWaitUntil:
+    visible:
+      id: tool-hide
+    timeout: 5000
+- tapOn:
+    id: tool-hide
 
 # The Notes tab, at the bottom: scratch, with the notes there are where the week was.
 - tapOn:
