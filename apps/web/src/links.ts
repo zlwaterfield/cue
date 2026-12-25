@@ -71,6 +71,7 @@ export class WebLinks {
 
   /** The notes are going from this browser, so their links go too, rewriting the file as for the notes. */
   forget(): void {
+    this.waiting.clear()
     this.db.exec('DELETE FROM previews; VACUUM; PRAGMA wal_checkpoint(TRUNCATE);')
   }
 }

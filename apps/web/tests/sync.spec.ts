@@ -644,4 +644,25 @@ test.describe('link previews', () => {
     expect(asked).toEqual([PAGE])
     await context.close()
   })
+
+  test('links in notes deleted on signing in are never sent', async ({ browser }) => {
+    const { page, context } = await accountless(browser)
+    const asked = await pages(context)
+    await page.keyboard.type(PAGE)
+    await page.keyboard.press('Enter')
+    await expect(line(page)).toHaveText('example.com/post')
+
+    await notice(page).getByRole('button').click()
+    await page.getByRole('button', { name: 'Sign In…' }).click()
+    await signInFromSettings(page, testEmail('preview-delete'))
+    // The page reloads without them.
+    const reloaded = page.waitForEvent('load')
+    await page.getByRole('button', { name: 'Delete Notes' }).click()
+    await reloaded
+    await ready(page)
+    await expect(line(page)).toHaveCount(0)
+    await synced(page)
+    expect(asked).toEqual([])
+    await context.close()
+  })
 })
