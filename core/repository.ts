@@ -1,7 +1,8 @@
 import { isISODate } from './dates'
 import { HybridLogicalClock, parseVersion } from './hlc'
 import { transaction, type SqlDatabase, type SqlStatement } from './sqlite'
-import type { LinkLine } from './linkList'
+import { matchesLink, type LinkLine, type ReadPages } from './linkList'
+import { findLinks } from './links'
 import { compareItems } from './outline'
 import { fold, searchTerms } from './text'
 import { DEFAULT_SETTINGS, ITEM_TYPES, type ISODate, type Item, type SearchResult, type Settings } from './types'
@@ -34,6 +35,8 @@ interface ItemRow {
   version: string
 }
 
+/** Lines that may have a link in them; `findLinks` says which do. */
+const HAS_LINK = "deleted = 0 AND (instr(search_text, 'http') > 0 OR instr(search_text, 'www.') > 0)"
 const COLUMNS = 'id, date, parent_id, position, type, text, done, created_at, updated_at, deleted, version'
 const MAX_TEXT = 100_000
 
@@ -242,7 +245,7 @@ export class Repository {
     const rows = this.db
       .prepare(
         `SELECT id, date, parent_id, position, type, done, text, search_text FROM items
-         WHERE deleted = 0 AND (instr(search_text, 'http') > 0 OR instr(search_text, 'www.') > 0)`
+         WHERE ${HAS_LINK}`
       )
       .all() as Array<{ id: string; date: string; parent_id: string | null; position: string; type: string; done: number; text: string; search_text: string }>
 
@@ -283,24 +286,50 @@ export class Repository {
     ).map(toItem)
   }
 
-  /** Case- and accent-insensitive search; every term must appear. Newest days first. */
-  search(query: string, limit = 50): SearchResult[] {
+  /**
+   * Case- and accent-insensitive search; every term must appear. Newest days first. With
+   * `pages`, a line is also found by what a page it links to says.
+   */
+  search(query: string, limit = 50, pages?: ReadPages): SearchResult[] {
     const terms = searchTerms(query)
     if (!terms.length) return []
+    const byPage = pages ? this.linesByPage(terms, pages.searchText()) : new Map<string, string>()
     const where = terms.map(() => 'instr(search_text, ?) > 0').join(' AND ')
     const rows = this.db
       .prepare(
-        `SELECT id, date, type, done, text FROM items WHERE deleted = 0 AND ${where}
+        `SELECT id, date, type, done, text FROM items
+         WHERE deleted = 0 AND ((${where})${byPage.size ? ' OR id IN (SELECT value FROM json_each(?))' : ''})
          ORDER BY date DESC, position, id LIMIT ?`
       )
-      .all(...terms, Math.max(1, Math.min(limit, 500))) as Array<{
+      .all(...terms, ...(byPage.size ? [JSON.stringify([...byPage.keys()])] : []), Math.max(1, Math.min(limit, 500))) as Array<{
       id: string
       date: string
       type: string
       done: number
       text: string
     }>
-    return rows.map((r) => ({ id: r.id, date: r.date, type: r.type as Item['type'], done: r.done === 1, text: r.text }))
+    return rows.map((r) => {
+      const result: SearchResult = { id: r.id, date: r.date, type: r.type as Item['type'], done: r.done === 1, text: r.text }
+      const url = byPage.get(r.id)
+      return url ? { ...result, page: { url, title: pages!.title(url) } } : result
+    })
+  }
+
+  /** Lines that don't have every term themselves, but do with a page they link to: that link's URL, by line id. */
+  private linesByPage(terms: string[], pages: Map<string, string>): Map<string, string> {
+    const out = new Map<string, string>()
+    // Only a page with one of the terms can add anything, and usually few have.
+    const matching = new Map([...pages].filter(([, page]) => terms.some((t) => page.includes(t))))
+    if (!matching.size) return out
+    const rows = this.db
+      .prepare(`SELECT id, text, search_text FROM items WHERE ${HAS_LINK}`)
+      .all() as Array<{ id: string; text: string; search_text: string }>
+    for (const row of rows) {
+      if (terms.every((t) => row.search_text.includes(t))) continue
+      const link = findLinks(row.text).find(({ url }) => matchesLink(terms, row.search_text, matching.get(url) ?? ''))
+      if (link) out.set(row.id, link.url)
+    }
+    return out
   }
 
   /* ----------------------------------------------------------------- Writes */

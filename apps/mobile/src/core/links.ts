@@ -3,6 +3,7 @@ import { openDatabaseSync } from 'expo-sqlite'
 import { collectLinks, filterLinks, type LinkResults } from '@shared/linkList'
 import { fromRow, LINK_PAGES, LinkPages, toRow, type LinkPageRow, type StoredPage } from '@shared/linkPages'
 import { fetchPage, type LinkPreview } from '@shared/links'
+import type { SearchResult } from '@shared/types'
 import { repo } from './app'
 
 /**
@@ -93,11 +94,8 @@ export function onPageRead(listener: () => void): () => void {
   return () => readers.delete(listener)
 }
 
-/** The first `limit` links written, newest first, or of those matching `query`, and how many match. */
-export function listLinks(query: string, limit = 200): LinkResults {
-  const all = collectLinks(repo.linkLines())
-  // Opening the list reads, in the background, the pages it can't find links by yet.
-  if (!query.trim()) pages.fill(all.map((l) => l.url))
+/** What each page that's been read is found by, by URL. */
+function searchText(): Map<string, string> {
   const found = new Map<string, string>()
   try {
     const result = searchable.executeSync<{ url: string; search: string }>([])
@@ -106,6 +104,20 @@ export function listLinks(query: string, limit = 200): LinkResults {
   } catch (error) {
     console.warn('Couldn’t read what links are found by', error)
   }
+  return found
+}
+
+/** Search every day, by its lines and by what the pages they link to say. */
+export function searchNotes(query: string, limit: number): SearchResult[] {
+  return repo.search(query, limit, { searchText, title: (url) => pages.peek(url)?.title ?? null })
+}
+
+/** The first `limit` links written, newest first, or of those matching `query`, and how many match. */
+export function listLinks(query: string, limit = 200): LinkResults {
+  const all = collectLinks(repo.linkLines())
+  // Opening the list reads, in the background, the pages it can't find links by yet.
+  if (!query.trim()) pages.fill(all.map((l) => l.url))
+  const found = searchText()
   return filterLinks(all, query, (url) => found.get(url), limit)
 }
 

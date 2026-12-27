@@ -52,6 +52,18 @@ export function collectLinks(lines: LinkLine[]): Array<LinkEntry & { search: str
   return out
 }
 
+/** Every term is in the line or in what a link on it says (`page`). Both are folded, as the terms are. */
+export function matchesLink(terms: string[], line: string, page: string): boolean {
+  return terms.every((t) => line.includes(t) || page.includes(t))
+}
+
+/** The pages this device has read, as search finds lines by them. Neither fetches anything. */
+export interface ReadPages {
+  /** What each page is found by (`linkSearchText`), by URL. */
+  searchText(): Map<string, string>
+  title(url: string): string | null
+}
+
 /** A page of the Links list, and how many links match in all. */
 export interface LinkResults {
   links: LinkEntry[]
@@ -73,10 +85,7 @@ export function filterLinks(
   const out: LinkEntry[] = []
   let total = 0
   for (const { search, ...link } of links) {
-    if (terms.length) {
-      const page = pageSearch(link.url) ?? ''
-      if (!terms.every((t) => search.includes(t) || page.includes(t))) continue
-    }
+    if (terms.length && !matchesLink(terms, search, pageSearch(link.url) ?? '')) continue
     total++
     if (out.length < limit) out.push(link)
   }

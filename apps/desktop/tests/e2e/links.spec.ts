@@ -133,6 +133,20 @@ test('⌘L lists every link, finds one by what its page says, opens it, and show
   await expect(list).toHaveCount(0)
 })
 
+test('⌘F finds a line by what its page says, and shows the page', async () => {
+  const { page } = cue
+  await typeLines(page, `${site}/notes`, 'something else')
+  await expect(page.locator(`.link-line[data-link="${site}/notes"] .link-title`)).toHaveText('Release notes Example')
+  await page.keyboard.press('Meta+f')
+  await page.keyboard.type('afternoon')
+  const results = page.locator('.palette-item')
+  await expect(results).toHaveCount(1)
+  await expect(results.locator('.palette-sub')).toHaveText('Release notes')
+  await page.screenshot({ path: test.info().outputPath('search.png') })
+  await page.keyboard.press('Enter')
+  await expect(results).toHaveCount(0)
+  expect(await focusedText(page)).toBe(`${site}/notes`)
+})
 
 test('the list reaches every link, however many, a page at a time', async () => {
   const { page } = cue

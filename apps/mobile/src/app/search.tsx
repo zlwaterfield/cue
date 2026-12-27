@@ -6,7 +6,8 @@ import { useStore } from '@shared-react/hooks'
 import { friendlyDate } from '@shared/dates'
 import { matchRanges, searchTerms } from '@shared/text'
 import type { ISODate, SearchResult } from '@shared/types'
-import { itemStore, repo } from '../core/app'
+import { itemStore } from '../core/app'
+import { searchNotes } from '../core/links'
 import { ui } from '../core/ui'
 import { editor } from '../editor/controller'
 import { Marker } from '../editor/Marker'
@@ -20,7 +21,10 @@ const open = (result: SearchResult): void => {
   void editor.show(result.id, result.date)
 }
 
-/** Search every day, newest first; case and accents don't matter. The Mac's search, same index. */
+/**
+ * Search every day, newest first; case and accents don't matter. A line is also found by what
+ * a page it links to says, and then shows that page's title. The Mac's search, same index.
+ */
 export default function Search() {
   const c = useColors()
   const today = useStore(ui, (s) => s.today)
@@ -42,7 +46,7 @@ export default function Search() {
     const run = (): void =>
       // Anything just typed is saved first, so it can be found.
       void itemStore.persistence.settle().then(() => {
-        if (live) setFound({ query: q, results: repo.search(q, 100) })
+        if (live) setFound({ query: q, results: searchNotes(q, 100) })
       })
     const timer = setTimeout(run, first ? 0 : SETTLE)
     return () => {
@@ -118,9 +122,16 @@ const ResultRow = memo(function ResultRow({
       <Text style={[styles.date, { color: c.text2 }]}>{friendlyDate(result.date, today)}</Text>
       <View style={styles.line}>
         <Marker type={result.type} done={result.done} />
-        <Text style={[styles.text, { color: done ? c.text3 : c.text }, done && styles.done]} numberOfLines={3}>
-          <Highlighted text={result.text} terms={terms ? terms.split(' ') : []} mark={c.accentSoft} />
-        </Text>
+        <View style={styles.body}>
+          <Text style={[styles.text, { color: done ? c.text3 : c.text }, done && styles.done]} numberOfLines={3}>
+            <Highlighted text={result.text} terms={terms ? terms.split(' ') : []} mark={c.accentSoft} />
+          </Text>
+          {result.page?.title && (
+            <Text style={[styles.page, { color: c.text2 }]} numberOfLines={2}>
+              <Highlighted text={result.page.title} terms={terms ? terms.split(' ') : []} mark={c.accentSoft} />
+            </Text>
+          )}
+        </View>
       </View>
     </Pressable>
   )
@@ -187,11 +198,18 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     marginLeft: metrics.marker
   },
+  body: {
+    flex: 1
+  },
   text: {
-    flex: 1,
     fontSize: 17,
     lineHeight: metrics.lineHeight,
     paddingVertical: metrics.rowPadding
+  },
+  page: {
+    fontSize: 14,
+    lineHeight: 19,
+    paddingBottom: metrics.rowPadding
   },
   done: {
     textDecorationLine: 'line-through'

@@ -49,6 +49,8 @@ export interface SearchResult {
   type: ItemType
   done: boolean
   text: string
+  /** The page linked on the line that the search found it by, when the line's own words weren't enough. */
+  page?: { url: string; title: string | null }
 }
 
 export type ThemePreference = 'system' | 'light' | 'dark'

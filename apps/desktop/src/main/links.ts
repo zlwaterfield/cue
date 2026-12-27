@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { fromRow, LINK_PAGES, LinkPages, toRow, type LinkPageRow } from '@shared/linkPages'
+import type { ReadPages } from '@shared/linkList'
 import { fetchPageWithIcon } from '@shared/linkIcon'
 import type { LinkPreview } from '@shared/links'
 
@@ -14,7 +15,7 @@ const SCHEMA = 2
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
-export class LinkPreviews {
+export class LinkPreviews implements ReadPages {
   private db: DatabaseSync
   private searchable
   private pages: LinkPages
@@ -97,6 +98,11 @@ export class LinkPreviews {
       console.warn('Couldn’t read what links are found by', error)
       return new Map()
     }
+  }
+
+  /** A page's title, from its stored preview, fetching nothing. */
+  title(url: string): string | null {
+    return this.pages.peek(url)?.title ?? null
   }
 
   close(): void {

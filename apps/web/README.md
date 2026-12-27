@@ -51,6 +51,8 @@ itself, imported from `apps/desktop/src/renderer`, and the repository is `core/`
 - **Link previews need an account.** A page can't read another site, so the sync server reads it
   (`supabase/functions/preview`, [SYNC.md](../../docs/SYNC.md)). Without an account no link leaves
   the browser, and lines show the link's address, as they do on a server without that function.
+  Half a minute after Cue opens, the server also reads the pages of links no line has shown yet,
+  once each per browser, so search finds them.
 - **Without an account** a line above the title bar says the notes might not be saved.
 - **Signing out** removes the notes from the browser. More on accounts, and on going without, in
   [SYNC.md](../../docs/SYNC.md#web).

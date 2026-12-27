@@ -405,7 +405,8 @@ Shortcut deviations from the brief:
 
 - Only visible days (plus neighbors) are loaded into the renderer.
 - A keystroke re-renders exactly one row (per-item subscriptions).
-- Search is a folded-text scan in SQLite (case- and accent-insensitive). It takes
+- Search is a folded-text scan in SQLite (case- and accent-insensitive). `Repository.search` also
+  takes the pages this device has read (`ReadPages`), and finds lines by those they link to. It takes
   milliseconds over 36k items. FTS5 is available if this ever needs to scale further.
 - `pnpm bench` measures the packaged app against budgets (startup, input latency,
   navigation, search, memory). The current results are in the README. With five years of
