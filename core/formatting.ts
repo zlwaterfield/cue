@@ -122,7 +122,7 @@ interface Edit {
 export function toggleMark(text: string, start: number, end: number, mark: Mark, type: ItemType = 'text'): Edit {
   const style = mark === '**' ? 'bold' : 'italic'
   const size = mark.length
-  const { nodes, spans } = read(text, type)
+  const { nodes, spans, links } = read(text, type)
   const mine = spans.filter((s) => s.style === style)
   const shown = Array.from<Node | undefined>({ length: text.length })
   for (const node of nodes) shown.fill(node, node.start, node.start + node.text.length)
@@ -135,7 +135,17 @@ export function toggleMark(text: string, start: number, end: number, mark: Mark,
     const span = mine.find((s) => at >= s.from && at <= s.to)
     if (span) {
       // At the end of the words, the marks are stepped over: what's typed next goes without.
-      if (hidden(at, span.to) && at > span.from) return { text, start: span.to + size, end: span.to + size }
+      if (hidden(at, span.to) && at > span.from) {
+        // Other styles just inside it carry on, so its marks go inside theirs: "***a|***"
+        // out of italic is "***a*|**", and "**_a|_**" out of bold is "_**a**|_".
+        const inner = spans.filter((s) => s !== span && s.from >= span.from && s.to >= at && s.to <= span.to && hidden(span.from, s.from))
+        const from = Math.max(span.from, ...inner.map((s) => s.from))
+        const to = Math.min(span.to, ...inner.map((s) => s.to))
+        const [open, close] = [text.slice(span.from - size, span.from), text.slice(span.to, span.to + size)]
+        const swapped = text.slice(0, span.from - size) + text.slice(span.from, from) + open + text.slice(from, to) + close + text.slice(to, span.to) + text.slice(span.to + size)
+        if (words(read(swapped, type).nodes) === words(nodes)) return { text: swapped, start: to + size, end: to + size }
+        return { text, start: span.to + size, end: span.to + size }
+      }
       const off = splice(text, [cut(span.from - size, size), cut(span.to, size)])
       return { text: off, start: at - size, end: at - size }
     }
@@ -157,6 +167,21 @@ export function toggleMark(text: string, start: number, end: number, mark: Mark,
   const last = shown[end - 1]
   if (first?.code) start = first.start - ticks(first)
   if (last?.code) end = last.start + last.text.length + ticks(last)
+
+  const chosen = { start, end }
+  // Marks can't go from inside a link or another style to outside it, so then all of it is marked.
+  const units = [...links, ...spans.filter((s) => s.style !== style).map((s) => outside(s))]
+  for (let settled = false; !settled; ) {
+    settled = true
+    for (const { from, to } of units) {
+      if (start >= to || end <= from || (start <= from && end >= to)) continue
+      const around = mine.some((s) => s.from <= from && s.to >= to)
+      if (!around && start >= from && end <= to) continue
+      start = Math.min(start, from)
+      end = Math.max(end, to)
+      settled = false
+    }
+  }
 
   const touched = mine.filter((s) => s.from < end && s.to > start)
   let on = false
@@ -183,10 +208,11 @@ export function toggleMark(text: string, start: number, end: number, mark: Mark,
     }
   }
   const next = splice(text, edits)
-  // Some places can't be marked (half of a link's words and what follows it). Better nothing
-  // than stray stars.
+  // Some places can't be marked. Better nothing than stray stars.
   if (words(read(next, type).nodes) !== words(nodes)) return asIs
-  // The same words stay selected: move with whatever changed before them.
+  // The same words stay selected, and any marked with them: move with whatever changed before.
+  if (hidden(start, chosen.start)) start = chosen.start
+  if (hidden(chosen.end, end)) end = chosen.end
   const moved = (at: number, inclusive: boolean): number =>
     edits.reduce((to, e) => (e.at < at || (inclusive && e.at === at) ? to + e.insert.length - e.remove : to), at)
   return { text: next, start: moved(start, true), end: moved(end, false) }
@@ -195,12 +221,14 @@ export function toggleMark(text: string, start: number, end: number, mark: Mark,
 /**
  * Where Return splits a line: with only closing marks left after the caret, after them, so
  * the words before keep their style and the marks don't start the next line. Marks with
- * nothing between them yet (⌘B, then Return) are dropped.
+ * nothing between them yet (⌘B, then Return) are dropped. Not for lines of code.
  */
 export function splitPoint(text: string, at: number, type: ItemType): { text: string; at: number } {
   const before = /(?<!\*)\*{1,3}$/.exec(text.slice(0, at))?.[0]
-  if (before && text.slice(at) === before) return { text: text.slice(0, at - before.length), at: at - before.length }
-  const { nodes, spans } = read(text, type)
+  if (before && text.slice(at) === before && blockOf(text, type).kind !== 'rule') return { text: text.slice(0, at - before.length), at: at - before.length }
+  const { nodes, spans, links } = read(text, type)
+  // In a link's address, the rest of it is still to come.
+  if (links.some((l) => at > l.label && at < l.to)) return { text, at }
   const closes = spans.some((s) => s.to >= at) && !nodes.some((n) => n.start + n.text.length > at)
   return { text, at: closes ? text.length : at }
 }
@@ -234,14 +262,22 @@ interface Span {
   to: number
 }
 
+/** A pair with its marks. */
+function outside({ style, from, to }: Span): { from: number; to: number } {
+  const size = style === 'italic' ? 1 : 2
+  return { from: from - size, to: to + size }
+}
+
 interface Parsed {
   nodes: Node[]
   spans: Span[]
+  /** Where each `[words](address)` is, and where its words end. */
+  links: Array<{ from: number; label: number; to: number }>
 }
 
 function read(text: string, type: ItemType): Parsed {
   const { kind, from } = blockOf(text, type)
-  return kind === 'rule' || text.length > MAX_LENGTH ? { nodes: [], spans: [] } : inline(text, from, text.length)
+  return kind === 'rule' || text.length > MAX_LENGTH ? { nodes: [], spans: [], links: [] } : inline(text, from, text.length)
 }
 
 interface Node extends Run {
@@ -266,6 +302,7 @@ function at(re: RegExp, text: string, index: number): RegExpExecArray | null {
 function inline(text: string, from: number, to: number, link?: string): Parsed {
   const nodes: Node[] = []
   const spans: Span[] = []
+  const named: Parsed['links'] = []
   const links = link ? [] : findLinks(text)
   let literal = from
   const push = (end: number, next: number, ...found: Node[]): void => {
@@ -297,6 +334,7 @@ function inline(text: string, from: number, to: number, link?: string): Parsed {
       const label = i + 1
       const inside = inline(text, label, label + m[1].length, m[2])
       spans.push(...inside.spans)
+      named.push({ from: i, label: label + m[1].length, to: i + m[0].length })
       push(i, i + m[0].length, ...inside.nodes.map((n) => ({ ...n, href: m![2] })))
     } else if (ch === '*' || ch === '_' || ch === '~') {
       m = at(DELIM_RE, text, i)!
@@ -321,7 +359,7 @@ function inline(text: string, from: number, to: number, link?: string): Parsed {
   }
   push(to, to)
   spans.push(...emphasize(nodes))
-  return { nodes: joined(nodes), spans }
+  return { nodes: joined(nodes), spans, links: named }
 }
 
 /** Whether marks can open or close here: they sit against a word on the inside. */

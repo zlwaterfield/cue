@@ -103,6 +103,13 @@ describe('Enter', () => {
     expect(store.get(focus!.id)!.text).toBe('and eggs')
   })
 
+  it('keeps closing marks with their words, but not in code', async () => {
+    await setup('**bold**\n```c\nchar****\n```')
+    run((tx) => ops.splitAt(tx, '**bold**', 6))
+    run((tx) => ops.splitAt(tx, 'char****', 6))
+    expect(render(store)).toBe('**bold**\n\n```c\nchar**\n**\n```')
+  })
+
   it('at the end of a parent inserts its first child', async () => {
     await setup('Groceries\n  milk')
     run((tx) => ops.splitAt(tx, 'Groceries', 9))

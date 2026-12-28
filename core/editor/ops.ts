@@ -1,4 +1,4 @@
-import { splitPoint } from '../formatting'
+import { codeLines, splitPoint } from '../formatting'
 import { generateNKeysBetween } from 'fractional-indexing'
 import type { LineSpec } from '../markdown'
 import { noteLink } from '../notes'
@@ -27,7 +27,9 @@ export function splitAt(tx: Tx, id: string, start: number, end = start): CaretFo
   const item = tx.get(id)
   if (!item) return null
   let text = item.text.slice(0, start) + item.text.slice(end)
-  if (start > 0) ({ text, at: start } = splitPoint(text, start, item.type))
+  // Code is split where the caret is: a star there is only a star.
+  const code = (): boolean => codeLines(tx.outline(item.date).map((r) => r.id), (i) => tx.get(i)?.text ?? '').includes(id)
+  if (start > 0 && /[*_~`]/.test(text) && !code()) ({ text, at: start } = splitPoint(text, start, item.type))
   const parent = tx.parentOf(id)
 
   if (start === 0 && text.length > 0) {

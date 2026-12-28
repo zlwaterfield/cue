@@ -121,8 +121,26 @@ describe('Bold and italic', () => {
     expect(toggle('**a||bc**', '**')).toBe('a||bc')
   })
 
+  it('marks a link as a whole with what is beside it', () => {
+    expect(toggle('|[map](https://e.com) and| docs', '**')).toBe('**[|map](https://e.com) and|** docs')
+    expect(toggle('see |a [m|ap](https://e.com)', '**')).toBe('see **|a [map](https://e.com)|**')
+    expect(toggle('**|[map](https://e.com) and|** docs', '**')).toBe('[|map](https://e.com) and| docs')
+    expect(toggle('**[|map|](https://e.com) and** docs', '**')).toBe('[|map|](https://e.com) **and** docs')
+  })
+
+  it('marks all of another style it starts or ends in', () => {
+    expect(toggle('__o|ne__ two|', '*')).toBe('*|__one__ two|*')
+    expect(toggle('*a **b |c** d|*', '*')).toBe('*a* |**b c** d|')
+  })
+
+  it('keeps the other style on when one is stepped out of', () => {
+    expect(toggle('***abc||***', '*')).toBe('***abc*||**')
+    expect(toggle('**_abc||_**', '**')).toBe('_**abc**||_')
+    expect(toggle('**~~abc||~~**', '**')).toBe('~~**abc**||~~')
+    expect(formatLine('***abc* def**', 'text')?.runs.map((r) => [r.text, !!r.bold, !!r.italic])).toEqual([['abc', true, true], [' def', true, false]])
+  })
+
   it('never leaves stray marks', () => {
-    expect(toggle('[a|b](https://e.com) c|', '**')).toBe('[a|b](https://e.com) c|')
     const samples = ['one two', '**one** two', 'a *b **c** d* e', '***x*** y', '# Big *day*', '`a b` c', '~~a **b**~~', 'see https://e.com/a_b_ ok', '[a *b*](https://e.com) c']
     for (const text of samples) {
       const shown = (s: string): string => formatLine(s, 'text')?.runs.map((r) => r.text).join('') ?? s
@@ -130,6 +148,7 @@ describe('Bold and italic', () => {
         for (let i = 0; i < text.length; i++) {
           for (let j = i + 1; j <= text.length; j++) {
             const on = toggleMark(text, i, j, mark)
+            if (/[a-z]/.test(text.slice(i, j)) && !/https/.test(text)) expect(on.text, `${text} ${i}-${j} ${mark}`).not.toBe(text)
             expect(shown(on.text), `${text} ${i}-${j} ${mark}`).toBe(shown(text))
             const off = toggleMark(on.text, on.start, on.end, mark)
             expect(shown(off.text), `${text} ${i}-${j} ${mark} twice`).toBe(shown(text))
@@ -144,6 +163,9 @@ describe('Bold and italic', () => {
     expect(splitPoint('a ***b***', 6, 'text')).toEqual({ text: 'a ***b***', at: 9 })
     expect(splitPoint('**ab** c', 4, 'text')).toEqual({ text: '**ab** c', at: 4 })
     expect(splitPoint('a ****', 4, 'text')).toEqual({ text: 'a ', at: 2 })
+    expect(splitPoint('**[map](https://exam.com)**', 16, 'text').at).toBe(16)
+    expect(splitPoint('**[map](https://exam.com)**', 25, 'text').at).toBe(27)
+    expect(splitPoint('******', 3, 'text')).toEqual({ text: '******', at: 3 })
     expect(splitPoint('2 * 3', 3, 'text')).toEqual({ text: '2 * 3', at: 3 })
   })
 })
