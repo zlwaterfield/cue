@@ -5,6 +5,7 @@ import { parseDateInput } from '@shared/dateParse'
 import { isNotePage, notePages, noteTitle } from '../notes/model'
 import { currentPage, linkNote, openNote } from '../notes/actions'
 import { addDays, friendlyDate, namedMoveDays, nextWeekday, relativeLabel, shortDate, startOfWeek } from '@shared/dates'
+import { findLinks } from '@shared/links'
 import { matchRanges, searchTerms } from '@shared/text'
 import type { ISODate, ItemType, SearchResult } from '@shared/types'
 import { backend } from '../data/backend'
@@ -151,14 +152,23 @@ function PalettePanel({ overlay }: { overlay: PaletteOverlay }) {
         key: r.id,
         icon: <TypeGlyph type={r.type} done={r.done} />,
         title: (
-          <span className={r.type === 'todo' && r.done ? 'is-done-text' : undefined}>
-            <Highlight text={r.text} terms={terms} />
-          </span>
+          <>
+            <span className={r.type === 'todo' && r.done ? 'is-done-text' : undefined}>
+              <Highlight text={r.text} terms={terms} />
+            </span>
+            {/* Found by a page it links to, which the line may not say anything about. */}
+            {r.page?.title && (
+              <span className="palette-sub">
+                <Highlight text={r.page.title} terms={terms} />
+              </span>
+            )}
+          </>
         ),
         // A line in a note says which note.
         hint: isNotePage(r.date) ? noteTitle(r.date) : friendlyDate(r.date, today),
         run: () => {
-          const match = matchRanges(r.text, terms)[0] ?? [0, 0]
+          const link = r.page && findLinks(r.text).find((l) => l.url === r.page!.url)
+          const match = matchRanges(r.text, terms)[0] ?? (link ? [link.start, link.end] : [0, 0])
           ui.set({ overlay: null })
           // Prefer the live copy: it may have moved since the database was read.
           const date = itemStore.get(r.id)?.date ?? r.date

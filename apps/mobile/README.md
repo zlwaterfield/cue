@@ -115,7 +115,8 @@ Markdown, where Copy is), and Clear or Delete (Undo is in the toast). The Today 
   Mac's ⌘L). Search finds a link by the words around it and by what its page says: the
   title, description and first couple of thousand characters of its text, which the phone
   keeps with the preview, folded for search. Pages that no line has shown yet are read in
-  the background, behind any preview on screen. Tap a link to open it, or its day to go to
+  the background, behind any preview on screen. Search over all your notes finds lines by
+  those pages too, and shows the page's title under the line. Tap a link to open it, or its day to go to
   the line.
 - **Cue is in the share sheet.** Share a link (or text) from Safari, X, YouTube or any
   app, and it's added to today: a link goes last under the day's "Links" bullet (made at

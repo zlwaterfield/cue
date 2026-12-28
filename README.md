@@ -52,7 +52,8 @@ a handful of notes, not a notebook.
 
 **Finding.** ⌘K searches every command, understands dates ("move to fri", "go to oct 31") and
 opens a starred note by its name.
-⌘F searches every day you've written, ignoring case and accents. ⌘L lists every link you've
+⌘F searches every day you've written, ignoring case and accents, and finds a line by what a page
+it links to says. ⌘L lists every link you've
 written or shared, newest first, and finds one by what its page says (its title, description and
 the start of its text) as well as by the words around it.
 

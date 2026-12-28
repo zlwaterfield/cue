@@ -56,6 +56,34 @@ describe('Repository', () => {
     expect(repo.search('   ')).toHaveLength(0)
   })
 
+  it('also finds a line by what a page it links to says', () => {
+    const repo = memoryRepo()
+    repo.saveItems([
+      newItem({ id: 'old', date: '2025-01-02', text: 'https://a.test/1' }),
+      newItem({ id: 'said', date: '2026-01-02', text: 'sourdough at home' }),
+      newItem({ id: 'mid', date: '2026-10-17', text: 'https://b.test/2 or https://a.test/1 for Friday' }),
+      newItem({ id: 'gone', date: '2026-10-18', text: 'https://a.test/1', deleted: true })
+    ])
+    const text = new Map([['https://a.test/1', 'a crème brulee and sourdough'], ['https://b.test/2', 'tax forms']])
+    const pages = { searchText: () => text, title: (url: string) => (url.includes('a.test') ? 'Baking' : null) }
+    const ids = (query: string, limit?: number) => repo.search(query, limit, pages).map((r) => r.id)
+
+    // Among the lines that say it themselves, newest first, within the limit.
+    expect(ids('sourdough')).toEqual(['mid', 'said', 'old'])
+    expect(ids('sourdough', 2)).toEqual(['mid', 'said'])
+    expect(repo.search('sourdough', 50, pages).map((r) => r.page)).toEqual([
+      { url: 'https://a.test/1', title: 'Baking' },
+      undefined,
+      { url: 'https://a.test/1', title: 'Baking' }
+    ])
+    // Words from the line and one page together, but never from two pages.
+    expect(ids('friday sourdough')).toEqual(['mid'])
+    expect(ids('tax sourdough')).toEqual([])
+    // A line that says it all needs no page, and without pages only lines are searched.
+    expect(repo.search('a.test', 50, pages)[0].page).toBeUndefined()
+    expect(repo.search('sourdough').map((r) => r.id)).toEqual(['said'])
+  })
+
   it('lists the days with an unfinished to-do, oldest first', () => {
     const repo = memoryRepo()
     const gone = newItem({ date: '2026-10-12', type: 'todo', text: 'deleted' })
@@ -169,6 +197,12 @@ describe('Repository', () => {
       const date = new Date(start + d * 86_400_000).toISOString().slice(0, 10)
       for (let i = 0; i < 25; i++) items.push(newItem({ date, text: `day ${d} item ${i} lorem ipsum dolor` }))
     }
+    const pages = new Map<string, string>()
+    for (let i = 0; i < 2000; i++) {
+      const url = `https://example.com/${i}`
+      pages.set(url, `page ${i} ${'words on the page '.repeat(110)}`)
+      items.push(newItem({ date: '2024-01-01', text: url }))
+    }
     repo.saveItems(items)
     let t = performance.now()
     const results = repo.search('item 7 lorem')
@@ -178,6 +212,9 @@ describe('Repository', () => {
     const loadMs = performance.now() - t
     expect(results.length).toBeGreaterThan(0)
     expect(searchMs).toBeLessThan(150)
+    t = performance.now()
+    expect(repo.search('words page', 60, { searchText: () => pages, title: () => null })).toHaveLength(60)
+    expect(performance.now() - t).toBeLessThan(150)
     expect(loadMs).toBeLessThan(20)
   }, 60_000)
 })

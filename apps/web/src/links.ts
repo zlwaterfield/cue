@@ -1,3 +1,4 @@
+import type { ReadPages } from '@shared/linkList'
 import { fromRow, LINK_PAGES, LinkPages, toRow, type LinkPageRow } from '@shared/linkPages'
 import type { LinkPage, LinkPreview } from '@shared/links'
 import type { SqlDatabase } from '@shared/sqlite'
@@ -18,7 +19,7 @@ export interface LinksOptions {
   onPreview: (url: string, preview: LinkPreview | null) => void
 }
 
-export class WebLinks {
+export class WebLinks implements ReadPages {
   private readonly pages: LinkPages
   /** Links on screen while signed out, to read once someone signs in. */
   private readonly waiting = new Set<string>()
@@ -67,6 +68,11 @@ export class WebLinks {
   /** What each page that's been read is found by, by URL. */
   searchText(): Map<string, string> {
     return new Map((this.db.prepare(LINK_PAGES.searchable).all() as Array<{ url: string; search: string }>).map((r) => [r.url, r.search]))
+  }
+
+  /** A page's title, from its stored preview, fetching nothing. */
+  title(url: string): string | null {
+    return this.pages.peek(url)?.title ?? null
   }
 
   /** The notes are going from this browser, so their links go too, rewriting the file as for the notes. */

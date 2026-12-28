@@ -284,7 +284,7 @@ function registerIpc(): void {
   const handlers: CallHandlers = {
     'items:load': (dates) => repo.loadDates(dates),
     'items:save': (items) => sync.save(items).map(({ id, version }) => ({ id, version })),
-    'items:search': (query, limit) => repo.search(query, limit),
+    'items:search': (query, limit) => repo.search(query, limit, links),
     'items:dates': (from, to) => repo.datesWithItems(from, to),
     'items:openTodoDates': (from, to) => repo.datesWithOpenTodos(from, to),
 

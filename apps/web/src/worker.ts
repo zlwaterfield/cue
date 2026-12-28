@@ -66,6 +66,16 @@ function serve({ notes: db, links: linksDb }: Databases): Handlers {
     onPreview: (url, preview) => send({ type: 'link', url, preview })
   })
 
+  /**
+   * Have the server read, a while from now, the pages that links can't be found by yet, so
+   * search finds them without the Links list ever being opened. Each is read once and kept.
+   */
+  let filling: ReturnType<typeof setTimeout> | undefined
+  const fillSoon = (): void => {
+    clearTimeout(filling)
+    filling = setTimeout(() => links.fill(collectLinks(repo.linkLines()).map((l) => l.url)), FILL_AFTER)
+  }
+
   /** Rewrite the file, so the account's session isn't left readable in it (see `forgetItems`). */
   const scrub = (): void => {
     db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);')
@@ -77,6 +87,7 @@ function serve({ notes: db, links: linksDb }: Databases): Handlers {
     if ((await result).ok) {
       repo.deleteMeta(WITHOUT_ACCOUNT)
       links.signedIn()
+      fillSoon()
     }
     return result
   }
@@ -84,14 +95,13 @@ function serve({ notes: db, links: linksDb }: Databases): Handlers {
   return {
     loadDates: (dates) => repo.loadDates(dates),
     saveItems: (items) => sync.save(items).map(({ id, version }) => ({ id, version })),
-    search: (query, limit) => repo.search(query, limit),
+    search: (query, limit) => repo.search(query, limit, links),
     datesWithItems: (from, to) => repo.datesWithItems(from, to),
     datesWithOpenTodos: (from, to) => repo.datesWithOpenTodos(from, to),
     getSettings: () => repo.getSettings(),
     setSettings: (patch) => repo.setSettings(patch),
     linkPreview: (url) => links.get(url),
-    // Opening the list (an empty query) also has the server read the pages it can't find links
-    // by yet. The Mac does that by itself after launch, but here every page costs the server.
+    // Opening the list (an empty query) also has the server read the pages it can't find links by yet.
     links: (query, limit = 200) => {
       const all = collectLinks(repo.linkLines())
       if (!query.trim()) links.fill(all.map((l) => l.url))
@@ -137,7 +147,10 @@ function serve({ notes: db, links: linksDb }: Databases): Handlers {
     },
     unsent: () => repo.pendingCount(),
     syncState: () => sync.state(),
-    startSync: () => sync.start(),
+    startSync: () => {
+      fillSoon()
+      return sync.start()
+    },
     resumeSync: () => sync.resume(),
     pushNow: () => (sync.hasUnsentChanges() ? sync.flush(PUSH_WAIT) : undefined),
     sendCode: (email) => sync.sendCode(email),
@@ -158,6 +171,9 @@ function serve({ notes: db, links: linksDb }: Databases): Handlers {
     answerJoin: (answer) => answerJoin(answer)
   }
 }
+
+/** Long enough that reading pages never competes with opening Cue, as on the Mac. */
+const FILL_AFTER = 30_000
 
 /** Nothing waits on the answer to `pushNow`; the push itself has its own deadline. */
 const PUSH_WAIT = 20_000
