@@ -1,0 +1,70 @@
+# Markdown in a line: it shows formatted once the line isn't being edited, a tap brings the
+# marks back with the caret where it landed, and a formatted line swipes and reads out to
+# VoiceOver like any other. A line's id has its text as written; its label is what's shown.
+appId: app.cue
+name: Formatting
+---
+- runFlow: subflows/launch.yaml
+- extendedWaitUntil:
+    visible:
+      id: tool-hide
+    timeout: 5000
+
+- inputText: "# Trip plan"
+- pressKey: Enter
+- inputText: "Pack **warm** socks"
+- pressKey: Enter
+- inputText: "> quoted words"
+- pressKey: Enter
+- inputText: "**One** **two** **six** **ten** more words after this"
+- tapOn:
+    id: tool-hide
+- assertVisible:
+    id: "0/text:# Trip plan"
+    text: "Trip plan"
+- assertVisible: "Pack warm socks"
+- assertVisible: "quoted words"
+- takeScreenshot: formatting-1-shown
+
+# Editing shows the line as written; leaving it formats it again.
+- tapOn: "Trip plan"
+- extendedWaitUntil:
+    visible:
+      id: tool-hide
+    timeout: 5000
+- assertNotVisible: "Trip plan"
+- takeScreenshot: formatting-2-editing
+- tapOn:
+    id: tool-hide
+- assertVisible: "Trip plan"
+
+# The middle of the last line is past "ten" as it reads, but before it as written: the
+# caret goes by what was tapped.
+- tapOn: "One two six ten more words after this"
+- extendedWaitUntil:
+    visible:
+      id: tool-hide
+    timeout: 5000
+- inputText: "X"
+- takeScreenshot: formatting-3-caret
+- assertVisible:
+    id: "0/text:.*ten.*X.*"
+- tapOn:
+    id: tool-hide
+
+# Swipes: text becomes a to-do, then done; left sends it to tomorrow, and Undo returns it.
+- swipe:
+    from: "Pack warm socks"
+    direction: RIGHT
+- assertVisible: "To-do, Pack warm socks"
+- swipe:
+    from: "To-do, Pack warm socks"
+    direction: RIGHT
+- assertVisible: "Completed to-do, Pack warm socks"
+- takeScreenshot: formatting-4-done
+- swipe:
+    from: "Completed to-do, Pack warm socks"
+    direction: LEFT
+- assertVisible: "Moved to tomorrow"
+- tapOn: "Undo"
+- assertVisible: "Completed to-do, Pack warm socks"

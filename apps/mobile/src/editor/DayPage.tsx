@@ -27,7 +27,7 @@ import { metrics, useColors } from '../ui/theme'
 import { editor } from './controller'
 import { drag, scrollStateOf, updateDrag } from './drag'
 import { TOOLBAR_SPACE } from './Toolbar'
-import { useArriving, useOutline } from './hooks'
+import { useArriving, useCodeLines, useOutline } from './hooks'
 import { LooseEnds } from './LooseEnds'
 import { Row } from './Row'
 import { SWIPE_HOME, SwipeUnderlay } from './Swipe'
@@ -104,6 +104,7 @@ function useStableOrder(ids: string[]): string[] {
 export const DayPage = memo(function DayPage({ date }: { date: ISODate }) {
   const c = useColors()
   const rows = useOutline(date)
+  const code = useCodeLines(rows)
   const today = useStore(ui, (s) => s.today)
   const { height: screenHeight } = useWindowDimensions()
   const layout = editor.layout(date)
@@ -300,7 +301,7 @@ export const DayPage = memo(function DayPage({ date }: { date: ISODate }) {
         {waiting ? (
           <Text style={[styles.waiting, { color: c.text3 }]}>Getting your notes…</Text>
         ) : (
-          loaded && order.map((id) => <Row key={id} id={id} date={date} depth={depths.get(id) ?? 0} empty={empty} title={note && !scratch && id === (rows[0]?.id ?? ghost)} />)
+          loaded && order.map((id) => <Row key={id} id={id} date={date} depth={depths.get(id) ?? 0} empty={empty} code={code.has(id)} title={note && !scratch && id === (rows[0]?.id ?? ghost)} />)
         )}
       </Animated.View>
       {/* Tapping the open space below the last line starts a new one. */}

@@ -57,6 +57,8 @@ export const COMMANDS: CommandMeta[] = [
 
   { id: 'edit.undo', title: 'Undo', group: 'Edit', shortcut: 'Mod+Z' },
   { id: 'edit.redo', title: 'Redo', group: 'Edit', shortcut: 'Mod+Shift+Z' },
+  { id: 'format.bold', title: 'Bold', group: 'Edit', shortcut: 'Mod+B', keywords: 'strong markdown format' },
+  { id: 'format.italic', title: 'Italic', group: 'Edit', shortcut: 'Mod+I', keywords: 'emphasis markdown format' },
 
   { id: 'item.create', title: 'Create item', group: 'Item', shortcut: 'Mod+N', browserKeeps: true, keywords: 'new add line' },
   { id: 'item.toggleDone', title: 'Complete or reopen to-do', group: 'Item', shortcut: 'Mod+Enter', keywords: 'check done finish', needsItem: true },

@@ -3,6 +3,7 @@ import { requireOptionalNativeModule } from 'expo'
 
 interface CueNativeModule {
   focusAt(view: number, x: number, y: number): Promise<number>
+  characterAt(view: number, x: number, y: number): Promise<number>
   beginBackgroundTask(): Promise<number>
   endBackgroundTask(id: number): Promise<void>
   sharedInbox(): SharedEntry[]
@@ -30,6 +31,16 @@ export async function focusAt(input: Parameters<typeof findNodeHandle>[0], x: nu
   const tag = findNodeHandle(input)
   if (!native || tag == null) return -1
   return native.focusAt(tag, x, y)
+}
+
+/**
+ * How many characters of a `<Text>` come before a point in window coordinates (a tap), or -1
+ * if the native module isn't in this build.
+ */
+export async function characterAt(text: Parameters<typeof findNodeHandle>[0], x: number, y: number): Promise<number> {
+  const tag = findNodeHandle(text)
+  if (!native || tag == null) return -1
+  return native.characterAt(tag, x, y)
 }
 
 /** Ask iOS for time to finish work after the app leaves the screen. Returns a release function. */

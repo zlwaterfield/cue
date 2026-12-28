@@ -2,7 +2,7 @@ import { memo, useCallback, useRef } from 'react'
 import { daySubtitle, diffDays, longDate, relativeDayName } from '@shared/dates'
 import type { ISODate } from '@shared/types'
 import { controller, ghostId } from './controller'
-import { useOutline } from './hooks'
+import { useCodeLines, useOutline } from './hooks'
 import { ItemRow } from './ItemRow'
 import { withKeys } from './keys'
 import { LooseEnds } from './LooseEnds'
@@ -70,6 +70,7 @@ export const DaySection = memo(function DaySection({
   variant: 'week' | 'day'
 }) {
   const rows = useOutline(date)
+  const code = useCodeLines(rows)
   const delta = diffDays(today, date)
   const name = relativeDayName(date, today)
 
@@ -104,7 +105,7 @@ export const DaySection = memo(function DaySection({
         </header>
         <div className="rows">
           {rows.map((row) => (
-            <ItemRow key={row.id} id={row.id} depth={row.depth} date={date} />
+            <ItemRow key={row.id} id={row.id} depth={row.depth} date={date} code={code.has(row.id)} />
           ))}
           <GhostRow date={date} today={today} empty={rows.length === 0} />
         </div>
@@ -132,7 +133,7 @@ export const DaySection = memo(function DaySection({
       {delta === 0 && <LooseEnds today={today} />}
       <div className="rows">
         {rows.map((row) => (
-          <ItemRow key={row.id} id={row.id} depth={row.depth} date={date} />
+          <ItemRow key={row.id} id={row.id} depth={row.depth} date={date} code={code.has(row.id)} />
         ))}
         <GhostRow date={date} today={today} empty={rows.length === 0} />
       </div>

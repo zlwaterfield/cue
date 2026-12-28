@@ -51,7 +51,7 @@ The root `package.json` has no dependencies. Its scripts forward to `apps/deskto
 │  store/sync.ts, store/updates.ts   state pushed from main              │
 │  store/links.ts      link previews for lines that are only a link      │
 │  editor/controller.ts  focus, keys, selection, undo, every command     │
-│  editor/ItemRow, DaySection, LinkLine, LooseEnds   rendering           │
+│  editor/ItemRow, FormattedText, LinkLine, DaySection, …   rendering    │
 │  editor/dom, caret, keys, pointer, highlights, hooks   DOM helpers     │
 │  notes/model, actions, NoteStrip   scratch and the starred notes       │
 │  ui/       Palette, MoveTo, Sheets (settings, shortcuts, about),       │
@@ -72,6 +72,7 @@ Scripts in `apps/desktop/scripts/`: `dev.mjs`, `release.mjs` (sign, notarize, st
    types.ts        Item, Settings, SyncState, UpdateState, CueBridge
    ids.ts, dates.ts, dateParse.ts, text.ts (fold, search terms), outline.ts
    markdown.ts     lines ⇄ Markdown, for copy, paste, export and MCP
+   formatting.ts   Markdown inside a line: what it looks like when it isn't being edited
    commands.ts     every command: id, title, group, shortcut
    sqlite.ts       SqlDatabase, MIGRATIONS, PRAGMAS, migrate, transaction
    repository.ts   the storage boundary (validation, versions, outbox, merge)

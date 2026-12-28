@@ -27,6 +27,8 @@ Beside the days sit one scratch page and a few notes you keep; Cue isn't a noteb
 
 **Writing.** Text, bullets and to-dos, nested as deep as you like. Markdown shortcuts as you
 type (`- `, `[] `, `[x] `), and pasted Markdown lists become real nested items.
+Headings, quotes, dividers, **bold** (⌘B), *italic* (⌘I), ~~strikethrough~~, `code` and links show
+formatted until you edit the line, which shows its Markdown again. ⌘-click opens a link.
 
 **Organizing.** A week view with today on top, a day view for any date, and ⌘[ / ⌘] to step
 between them. Reorder with ⌥↑/⌥↓ or drag and drop, even onto another day. Move anything to
