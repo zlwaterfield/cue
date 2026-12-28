@@ -62,6 +62,7 @@ const ACCESSIBILITY_ACTIONS = {
   done: [{ name: 'advance', label: 'Reopen' }, ...LINE_ACTIONS],
   other: [{ name: 'advance', label: 'Make a to-do' }, ...LINE_ACTIONS]
 }
+const EDIT_ACTION = { name: 'edit', label: 'Edit' }
 const LINK_ACTIONS = [{ name: 'open', label: 'Open link' }, { name: 'edit', label: 'Edit link' }]
 const NOTE_ACTIONS = [{ name: 'open', label: 'Open note' }, { name: 'edit', label: 'Edit link' }]
 
@@ -473,7 +474,8 @@ export const Row = memo(function Row({
                 remeasure && styles.remeasure,
                 (link || note || formatted) && styles.behind
               ]}
-              nativeID={`line-${id}`}
+              // VoiceOver's order goes by this (DayPage): the line it can see has it.
+              nativeID={formatted ? undefined : `line-${id}`}
               testID={testID}
               accessibilityLabel={label}
               accessibilityActions={actions}
@@ -483,10 +485,13 @@ export const Row = memo(function Row({
               // The input behind is hidden from VoiceOver too, so this stands in for it.
               <View
                 accessible
+                nativeID={`line-${id}`}
                 testID={testID}
+                // A double tap edits the line, as on its text input.
+                onAccessibilityTap={() => onAccessibilityAction(id, 'edit')}
                 accessibilityLabel={spoken(label, formatted)}
                 accessibilityRole={/^h\d$/.test(formatted.kind) ? 'header' : undefined}
-                accessibilityActions={actions}
+                accessibilityActions={[EDIT_ACTION, ...(actions ?? [])]}
                 onAccessibilityAction={(e) => onAccessibilityAction(id, e.nativeEvent.actionName)}
               >
                 <FormattedText ref={shown} line={formatted} done={!!done} title={isTitle} />

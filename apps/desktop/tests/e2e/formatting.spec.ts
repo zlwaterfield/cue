@@ -90,3 +90,18 @@ test('bold straight after selecting uses the new selection', async () => {
   })
   expect(await focusedText(page)).toBe('**one** two')
 })
+
+test('bold ends with a second press, and Return keeps it whole', async () => {
+  const { page } = cue
+  await page.keyboard.press('Meta+b')
+  await page.keyboard.type('abc')
+  await page.keyboard.press('Meta+b')
+  await page.keyboard.type(' plain')
+  expect(await focusedText(page)).toBe('**abc** plain')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Meta+b')
+  await page.keyboard.type('def')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('next')
+  expect(await outline(page)).toBe('**abc** plain\n**def**\nnext')
+})

@@ -1,4 +1,5 @@
 import { dayToMarkdown } from './markdown'
+import { lineBody, plainText } from './formatting'
 import { isNotePage, noteTitle, SCRATCH, soleNote } from './notes'
 import { buildOutline } from './outline'
 import type { Item } from './types'
@@ -68,7 +69,9 @@ export function markdownFiles(items: Item[]): ExportFile[] {
     // A starred note's first line is its name, so it becomes the file's heading rather than repeating under it.
     const first = date === SCRATCH ? undefined : page.find((i) => i.id === buildOutline(page)[0]?.id)
     const body = first?.type === 'text' ? page.filter((i) => i !== first) : page
-    files.push({ path: `Notes/${name}.md`, text: dayToMarkdown(date, linked(body)).replace(/^# .*$/m, `# ${title}`) })
+    // Its links and emphasis with it, which the name leaves out.
+    const heading = first?.type === 'text' && plainText(first.text) ? lineBody(first.text, 'text').trim() : title
+    files.push({ path: `Notes/${name}.md`, text: dayToMarkdown(date, linked(body)).replace(/^# .*$/m, () => `# ${heading}`) })
   }
   return files
 }

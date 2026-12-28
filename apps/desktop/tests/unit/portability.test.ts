@@ -39,6 +39,14 @@ describe('export', () => {
     expect(markdownFiles(repo.allItems()).map((f) => f.path)).toEqual(['2025/2025-01-02.md', '2026/2026-10-17.md'])
   })
 
+  it('keeps the links and emphasis in the heading a note is named by', () => {
+    const page = '1050-05-05'
+    const files = markdownFiles([newItem({ date: page, type: 'text', text: '# **Trip** [map](https://example.com/$&)', position: 'a0' }), newItem({ date: page, type: 'text', text: 'Pack', position: 'a1' })])
+    expect(files[0].path).toBe('Notes/Trip map.md')
+    expect(files[0].text).toMatch(/^# \*\*Trip\*\* \[map\]\(https:\/\/example\.com\/\$&\)$/m)
+    expect(files[0].text).toContain('Pack')
+  })
+
   it('backs up tombstones, so a restore cannot resurrect them', () => {
     const repo = memoryRepo()
     const gone = newItem({ date: '2026-10-17', text: 'Deleted later' })

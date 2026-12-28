@@ -783,7 +783,7 @@ class EditorController {
       }
       const item = tx.get(id)
       if (!item) return null
-      const next = toggleMark(item.text, start, end, mark)
+      const next = toggleMark(item.text, start, end, mark, item.type)
       tx.update(id, { text: next.text })
       return { id, start: next.start, end: next.end }
     })

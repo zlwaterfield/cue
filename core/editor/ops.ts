@@ -1,3 +1,4 @@
+import { splitPoint } from '../formatting'
 import { generateNKeysBetween } from 'fractional-indexing'
 import type { LineSpec } from '../markdown'
 import { noteLink } from '../notes'
@@ -25,7 +26,8 @@ export interface CaretFocus {
 export function splitAt(tx: Tx, id: string, start: number, end = start): CaretFocus | null {
   const item = tx.get(id)
   if (!item) return null
-  const text = item.text.slice(0, start) + item.text.slice(end)
+  let text = item.text.slice(0, start) + item.text.slice(end)
+  if (start > 0) ({ text, at: start } = splitPoint(text, start, item.type))
   const parent = tx.parentOf(id)
 
   if (start === 0 && text.length > 0) {

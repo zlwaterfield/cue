@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { codeLines, formatLine, lineKind, plainText, sourceOffset, toggleMark } from '@shared/formatting'
+import { codeLines, formatLine, lineKind, plainText, sourceOffset, splitPoint, toggleMark } from '@shared/formatting'
 import type { ItemType } from '@shared/types'
 
 /** Runs as "text" or "text:styles", so a line's whole reading fits on one line. */
@@ -47,6 +47,8 @@ describe('Markdown in a line', () => {
     // An address is underlined on every line already, so alone it's nothing new.
     expect(read('see https://a.com/b_c_d')).toBe('as typed')
     expect(read('**https://a.com** b')).toBe('https://a.com:b<https://a.com>| b')
+    expect(read('**See** https://e.com/user_')).toBe('See:b| https://e.com/user_'.replace(' https', ' |https') + '<https://e.com/user_>')
+    expect(read('_see https://e.com/user_')).toBe('see :i|https://e.com/user:i<https://e.com/user>')
     expect(read('![alt](https://a.com/i.png)')).toBe('as typed')
   })
 
@@ -92,5 +94,56 @@ describe('Bold and italic', () => {
     expect(toggle('***|word|***', '*')).toBe('**|word|**')
     expect(toggle('a| word |b', '**')).toBe('a **|word|** b')
     expect(toggle('a ||', '**')).toBe('a **||**')
+    expect(toggle('a **||**', '**')).toBe('a ||')
+  })
+
+  it('goes by the words when the marks are selected too', () => {
+    expect(toggle('|**word**|', '**')).toBe('|word|')
+    expect(toggle('|*word*|', '*')).toBe('|word|')
+    expect(toggle('|***word***|', '**')).toBe('*|word|*')
+    expect(toggle('|# Title|', '**')).toBe('# **|Title|**')
+    expect(toggle('|[a](https://e.com)|', '**')).toBe('[**|a|**](https://e.com)')
+    expect(toggle('|`x`|', '**')).toBe('**|`x`|**')
+    expect(toggle('**|`x`|**', '**')).toBe('|`x`|')
+  })
+
+  it('takes part of a bold stretch out, and joins stretches into one', () => {
+    expect(toggle('**|a|bc**', '**')).toBe('|a|**bc**')
+    expect(toggle('**a|b|c**', '**')).toBe('**a**|b|**c**')
+    expect(toggle('**one |two| three**', '**')).toBe('**one** |two| **three**')
+    expect(toggle('|**a** b **c**|', '**')).toBe('**|a b c|**')
+    expect(toggle('**a|b** c|', '**')).toBe('**|ab c|**')
+  })
+
+  it('steps out of bold at its end, and takes it off from inside', () => {
+    expect(toggle('**abc||**', '**')).toBe('**abc**||')
+    expect(toggle('***abc||***', '**')).toBe('***abc**||*')
+    expect(toggle('**a||bc**', '**')).toBe('a||bc')
+  })
+
+  it('never leaves stray marks', () => {
+    expect(toggle('[a|b](https://e.com) c|', '**')).toBe('[a|b](https://e.com) c|')
+    const samples = ['one two', '**one** two', 'a *b **c** d* e', '***x*** y', '# Big *day*', '`a b` c', '~~a **b**~~', 'see https://e.com/a_b_ ok', '[a *b*](https://e.com) c']
+    for (const text of samples) {
+      const shown = (s: string): string => formatLine(s, 'text')?.runs.map((r) => r.text).join('') ?? s
+      for (const mark of ['**', '*'] as const) {
+        for (let i = 0; i < text.length; i++) {
+          for (let j = i + 1; j <= text.length; j++) {
+            const on = toggleMark(text, i, j, mark)
+            expect(shown(on.text), `${text} ${i}-${j} ${mark}`).toBe(shown(text))
+            const off = toggleMark(on.text, on.start, on.end, mark)
+            expect(shown(off.text), `${text} ${i}-${j} ${mark} twice`).toBe(shown(text))
+          }
+        }
+      }
+    }
+  })
+
+  it('splits a line after its closing marks', () => {
+    expect(splitPoint('**abc**', 5, 'text')).toEqual({ text: '**abc**', at: 7 })
+    expect(splitPoint('a ***b***', 6, 'text')).toEqual({ text: 'a ***b***', at: 9 })
+    expect(splitPoint('**ab** c', 4, 'text')).toEqual({ text: '**ab** c', at: 4 })
+    expect(splitPoint('a ****', 4, 'text')).toEqual({ text: 'a ', at: 2 })
+    expect(splitPoint('2 * 3', 3, 'text')).toEqual({ text: '2 * 3', at: 3 })
   })
 })
